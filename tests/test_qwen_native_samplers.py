@@ -12,7 +12,6 @@ import numpy as np
 import torch
 
 from .. import qwen21_nodes, qwen21_assets, qwen_nodes
-from ..native_samplers.flow import FlowStep
 from ..qwen21_native import runtime, residency
 from ..qwen21_native.native.model.qwen21_transformer import qwen21_transformer
 from ..qwen21_native.native.model.qwen21_vae import qwen21_vae
@@ -58,13 +57,18 @@ class QwenNativeSamplerTests(unittest.TestCase):
                         curve = calculate_sigmas(mapping, "beta", 4).tolist()
                     initial = np.linspace(-1, 1, 256, dtype=np.float32).reshape(1, 64, 2, 2)
                     calls, progress, previews = [], [], []
+                    model_inputs = []
                     class Model:
                         def parameters(self):
                             return {}
                         def __call__(self, sigma, config, x, encoded):
+                            if name == 'euler_ancestral':
+                                model_inputs.append(torch.from_numpy(np.array(x.astype(mx.float32))))
                             calls.append((float(sigma), float(encoded[0, 0].item()), None))
                             return x.astype(mx.float32) * .125 + encoded[0, 0].astype(mx.float32)
                         def edit(self, sigma, config, x, encoded, refs, slots, cache, **kwargs):
+                            if name == 'euler_ancestral':
+                                model_inputs.append(torch.from_numpy(np.array(x.astype(mx.float32))))
                             calls.append((float(sigma), float(encoded[0, 0].item()), id(cache)))
                             cache.setdefault('layers', [])
                             return x.astype(mx.float32) * .125 + encoded[0, 0].astype(mx.float32) + refs[0][0, 0, 0, 0]
@@ -77,19 +81,7 @@ class QwenNativeSamplerTests(unittest.TestCase):
                         conditions = [{'family': 'qwen21', 'hidden': np.array([[v]], np.float32),
                             'reference_latents': [np.full((1, 64, 2, 2), .25, np.float32)], 'image_slots': [1]}
                             for v in (.5, .25)]
-                    trace = (name, references, scheduler) == ('euler_ancestral', True, 'manual')
-                    frames = []
-                    native_frames = []
-                    noise_trace = []
-                    original_step = FlowStep.step
-                    def trace_step(solver, index, x, denoised, **kw):
-                        out = original_step(solver, index, x, denoised, **kw)
-                        if trace:
-                            frames.append([np.array(v) for v in (x, x.astype(mx.bfloat16).astype(mx.float32), denoised, out)])
-                            if kw["noise"] is not None:
-                                noise_trace.append(np.array(kw["noise"]))
-                        return out
-                    with mock.patch.object(FlowStep, 'step', trace_step), mock.patch.object(runtime.residency, 'source_key', return_value=('tiny',)), \
+                    with mock.patch.object(runtime.residency, 'source_key', return_value=('tiny',)), \
                          mock.patch.object(runtime, 'validate_source', return_value=('/source', {})), \
                          mock.patch.object(runtime, 'load_component', side_effect=lambda r, n, m, interrupt: Model() if n == 'transformer' else VAE()), \
                          mock.patch.object(runtime, 'encode_text', return_value=[mx.array([[.5]])]), \
@@ -107,33 +99,29 @@ class QwenNativeSamplerTests(unittest.TestCase):
                     model_sampling = Sampling(SimpleNamespace(sampling_settings={'shift': .69}))
                     pack = lambda x: x.permute(0, 2, 3, 1).reshape(1, 4, 64)
                     native_draw = native.default_noise_sampler(torch.zeros_like(torch.from_numpy(initial)), seed=43)
-                    ref_noise = []
-                    def draw(a,b):
-                        value = pack(native_draw(a,b))
-                        if trace:
-                            ref_noise.append(value.numpy())
-                        return value
+                    draw = lambda a, b: pack(native_draw(a, b))
+                    final_cast_delta = None
                     def velocity(x, sigma):
-                        base = x.to(torch.bfloat16).float() * .125
+                        nonlocal final_cast_delta
+                        rounded = x.to(torch.bfloat16).float()
+                        if name == 'euler_ancestral' and sigma.item() == curve[-2]:
+                            # Both CFG branches consume the same packed BF16 latent.
+                            actual_input = model_inputs[-1]
+                            if cfg > 1:
+                                np.testing.assert_array_equal(actual_input, model_inputs[-2])
+                            self.assert_midpoint_rounding(x, rounded, actual_input)
+                            final_cast_delta = actual_input - rounded
+                        base = rounded * .125
                         pos = base + .5 + (.25 if references else 0.)
                         neg = base + .25 + (.25 if references else 0.)
-                        guided = neg + cfg * (pos - neg) if cfg > 1 else pos
-                        if trace:
-                            native_frames.append([v.numpy() for v in (x, x.bfloat16().float(), x - sigma * guided)])
-                        return guided
+                        return neg + cfg * (pos - neg) if cfg > 1 else pos
                     expected = oracle(name, pack(torch.from_numpy(initial)), curve, model_sampling, velocity, draw)
-                    if trace:
-                        for i,(a,b) in enumerate(zip(noise_trace,ref_noise)):
-                            s,f = torch.tensor(curve[i:i+2])
-                            down = f * (1+(f/s-1))
-                            v = f**2 - down**2 * (1-f)**2 / (1-down)**2
-                            print("QTRACE coeff",i, float(down/s),float((1-f)/(1-down)),float(v),float(v**.5),
-                                  float(a[0,3,56]),float(np.max(abs(a-b))),flush=True)
-                        for step, (m, ref) in enumerate(zip(frames,native_frames)):
-                            ref = [*ref, native_frames[step+1][0] if step+1<len(frames) else expected.numpy()]
-                            print("QTRACE sampler", step,
-                                  [(float(a[0,3,56]),float(b[0,3,56]),float(np.max(abs(a-b)))) for a,b in zip(m,ref)],
-                                  flush=True)
+                    if name == 'euler_ancestral':
+                        # Last sigma goes to zero: x0 = x - sigma * guided_velocity.
+                        # Both affine fixture branches have slope 1/8, independent of CFG.
+                        # Correct only the proven last-input tie; all other entries retain
+                        # their ordinary native end-to-end tolerance.
+                        expected = expected - curve[-2] * .125 * final_cast_delta
                     expected = expected.reshape(1, 2, 2, 64).permute(0, 3, 1, 2).numpy()
                     np.testing.assert_allclose(result, expected, rtol=2e-5, atol=2e-6)
                     self.assertEqual(progress, [1, 2, 3, 4])
@@ -143,6 +131,19 @@ class QwenNativeSamplerTests(unittest.TestCase):
                     if references:
                         self.assertEqual(len({entry[2] for entry in calls[::2]}), 1)
                         self.assertNotEqual(calls[0][2], calls[1][2])
+
+    def assert_midpoint_rounding(self, state, rounded, actual):
+        different = actual != rounded
+        if different.any():
+            # When the native FP32 state lands precisely on a BF16 midpoint,
+            # one FP32 ULP either way selects its other BF16 neighbour.
+            state = state[different]
+            actual, rounded = actual[different], rounded[different]
+            lower = torch.nextafter(state, torch.full_like(state, -torch.inf)).bfloat16().float()
+            upper = torch.nextafter(state, torch.full_like(state, torch.inf)).bfloat16().float()
+            np.testing.assert_array_equal(state, (lower + upper) / 2)
+            np.testing.assert_array_equal(torch.minimum(actual, rounded), lower)
+            np.testing.assert_array_equal(torch.maximum(actual, rounded), upper)
 
     def test_older_qwen_scheduler_matches_native_for_both_selected_curves(self):
         for name in ('er_sde', 'res_multistep', 'lcm', 'heun', 'dpmpp_2m', 'euler_ancestral'):

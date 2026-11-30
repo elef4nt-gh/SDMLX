@@ -56,57 +56,74 @@ class ComfyRoPECandidateTests(unittest.TestCase):
         with patch.dict(os.environ,{candidate.FLAG:'broken'}):
             with self.assertRaises(ValueError):candidate.mode()
 
-    def test_02_tables_match_actual_comfy_on_same_coordinates(self):
-        for device in ('cpu','mps'):
-            if device=='mps' and not torch.backends.mps.is_available():
-                self.fail('MPS reference required on this local Apple diagnostic')
-            for precision in ('fp32','fp64'):
-                for dtype,mdtype in (('float32',mx.float32),('bfloat16',mx.bfloat16)):
-                    tables=candidate.ComfyTables(precision,device,dtype)
-                    shell=comfy_shell('float32' if precision=='fp32' else 'float64')
-                    for fps in (24.,25.,50.):
-                        positions=compute_video_positions(13,2,3,fps)
-                        for ndim,inner,head in ((3,4096,128),(1,2048,64)):
-                            pos=positions if ndim==3 else positions[...,:1]
-                            maxima=[20,2048,2048][:ndim]
-                            actual=tables(pos,32,head,theta=10000.,max_pos=maxima)
-                            tc=torch.from_numpy(array(pos).copy()).transpose(1,2).to(device)
-                            expected=shell._precompute_freqs_cis(tc,inner,getattr(torch,dtype),
-                                max_pos=maxima,num_attention_heads=32,use_middle_indices_grid=False)
-                            for a,b in zip(actual[:2],unpack_tables(expected)[:2]):
-                                self.assertEqual(a.dtype,mdtype)
-                                np.testing.assert_array_equal(array(a),array(b))
-                            q=np.sin(np.arange(32*pos.shape[1]*head,dtype=np.float32)*.173).reshape(1,32,-1,head)
-                            actual_q=candidate.split_rotate(mx.array(q).astype(mdtype),*actual[:2])
-                            expected_q=reference_rotate(torch.from_numpy(q).to(device=device,dtype=getattr(torch,dtype)),expected)
-                            if mdtype==mx.bfloat16:
-                                np.testing.assert_array_equal(array(actual_q),array(expected_q))
-                            else:
-                                np.testing.assert_allclose(array(actual_q),array(expected_q),rtol=0,atol=3e-7)
+    def test_02_tables_match_actual_comfy_on_same_coordinates_cpu(self):
+        self.check_tables_match_actual_comfy_on_same_coordinates('cpu')
 
-    def test_03_split_rotation_matches_comfy_rounding(self):
-        for device in ('cpu','mps'):
-            for dtype,mdtype in ((torch.float32,mx.float32),(torch.bfloat16,mx.bfloat16)):
-                for head in (64,128):
-                    shape=(1,32,65,head)
-                    index=np.arange(np.prod(shape),dtype=np.float32).reshape(shape)
-                    for trig in (np.sin,np.cos):
-                        values=trig(index*.173)
-                        angle=np.sin(index[...,:head//2]*.071)*3.1
-                        q=torch.from_numpy(values).to(device=device,dtype=dtype)
-                        c=torch.from_numpy(np.cos(angle)).to(device=device,dtype=dtype)
-                        s=torch.from_numpy(np.sin(angle)).to(device=device,dtype=dtype)
-                        actual=candidate.split_rotate(mx.array(values).astype(mdtype),
-                            mx.array(array(c)).astype(mdtype),mx.array(array(s)).astype(mdtype))
-                        expected=reference_rotate_cos_sin(q,c,s)
-                        error=float(np.max(np.abs(array(actual)-array(expected))))
-                        print('comfy_candidate_rotation',dict(device=device,dtype=str(dtype),head=head,max_abs=error))
+    @unittest.skipUnless(torch.backends.mps.is_available(), 'Requires Apple MPS')
+    def test_02_tables_match_actual_comfy_on_same_coordinates_mps(self):
+        self.check_tables_match_actual_comfy_on_same_coordinates('mps')
+
+    def check_tables_match_actual_comfy_on_same_coordinates(self, device):
+        for precision in ('fp32','fp64'):
+            for dtype,mdtype in (('float32',mx.float32),('bfloat16',mx.bfloat16)):
+                tables=candidate.ComfyTables(precision,device,dtype)
+                shell=comfy_shell('float32' if precision=='fp32' else 'float64')
+                for fps in (24.,25.,50.):
+                    positions=compute_video_positions(13,2,3,fps)
+                    for ndim,inner,head in ((3,4096,128),(1,2048,64)):
+                        pos=positions if ndim==3 else positions[...,:1]
+                        maxima=[20,2048,2048][:ndim]
+                        actual=tables(pos,32,head,theta=10000.,max_pos=maxima)
+                        tc=torch.from_numpy(array(pos).copy()).transpose(1,2).to(device)
+                        expected=shell._precompute_freqs_cis(tc,inner,getattr(torch,dtype),
+                            max_pos=maxima,num_attention_heads=32,use_middle_indices_grid=False)
+                        for a,b in zip(actual[:2],unpack_tables(expected)[:2]):
+                            self.assertEqual(a.dtype,mdtype)
+                            np.testing.assert_array_equal(array(a),array(b))
+                        q=np.sin(np.arange(32*pos.shape[1]*head,dtype=np.float32)*.173).reshape(1,32,-1,head)
+                        actual_q=candidate.split_rotate(mx.array(q).astype(mdtype),*actual[:2])
+                        expected_q=reference_rotate(torch.from_numpy(q).to(device=device,dtype=getattr(torch,dtype)),expected)
                         if mdtype==mx.bfloat16:
-                            np.testing.assert_array_equal(array(actual),array(expected))
+                            np.testing.assert_array_equal(array(actual_q),array(expected_q))
                         else:
-                            np.testing.assert_allclose(array(actual),array(expected),rtol=0,atol=3e-7)
+                            np.testing.assert_allclose(array(actual_q),array(expected_q),rtol=0,atol=3e-7)
 
-    def test_04_instance_hooks_native_aba_weight_identity_and_failure_cleanup(self):
+    def test_03_split_rotation_matches_comfy_rounding_cpu(self):
+        self.check_split_rotation_matches_comfy_rounding('cpu')
+
+    @unittest.skipUnless(torch.backends.mps.is_available(), 'Requires Apple MPS')
+    def test_03_split_rotation_matches_comfy_rounding_mps(self):
+        self.check_split_rotation_matches_comfy_rounding('mps')
+
+    def check_split_rotation_matches_comfy_rounding(self, device):
+        for dtype,mdtype in ((torch.float32,mx.float32),(torch.bfloat16,mx.bfloat16)):
+            for head in (64,128):
+                shape=(1,32,65,head)
+                index=np.arange(np.prod(shape),dtype=np.float32).reshape(shape)
+                for trig in (np.sin,np.cos):
+                    values=trig(index*.173)
+                    angle=np.sin(index[...,:head//2]*.071)*3.1
+                    q=torch.from_numpy(values).to(device=device,dtype=dtype)
+                    c=torch.from_numpy(np.cos(angle)).to(device=device,dtype=dtype)
+                    s=torch.from_numpy(np.sin(angle)).to(device=device,dtype=dtype)
+                    actual=candidate.split_rotate(mx.array(values).astype(mdtype),
+                        mx.array(array(c)).astype(mdtype),mx.array(array(s)).astype(mdtype))
+                    expected=reference_rotate_cos_sin(q,c,s)
+                    error=float(np.max(np.abs(array(actual)-array(expected))))
+                    print('comfy_candidate_rotation',dict(device=device,dtype=str(dtype),head=head,max_abs=error))
+                    if mdtype==mx.bfloat16:
+                        np.testing.assert_array_equal(array(actual),array(expected))
+                    else:
+                        np.testing.assert_allclose(array(actual),array(expected),rtol=0,atol=3e-7)
+
+    def test_04_instance_hooks_native_aba_weight_identity_and_failure_cleanup_cpu(self):
+        self.check_instance_hooks_native_aba_weight_identity_and_failure_cleanup('cpu')
+
+    @unittest.skipUnless(torch.backends.mps.is_available(), 'Requires Apple MPS')
+    def test_04_instance_hooks_native_aba_weight_identity_and_failure_cleanup_mps(self):
+        self.check_instance_hooks_native_aba_weight_identity_and_failure_cleanup('mps')
+
+    def check_instance_hooks_native_aba_weight_identity_and_failure_cleanup(self, device):
         model=tiny_model();kw=inputs()
         before=model(**kw);mx.eval(before)
         weights=dict(tree_flatten(model.parameters()))
@@ -114,7 +131,7 @@ class ComfyRoPECandidateTests(unittest.TestCase):
         names=('attn1','audio_attn1','attn2','audio_attn2','audio_to_video_attn','video_to_audio_attn')
         original={name:getattr(block,name) for name in names}
         audit=[]
-        with candidate.model_rope(model,'fp64',device='mps',audit=audit):
+        with candidate.model_rope(model,'fp64',device=device,audit=audit):
             self.assertIs(block.attn2,original['attn2'])
             self.assertIs(block.audio_attn2,original['audio_attn2'])
             for name in ('attn1','audio_attn1','audio_to_video_attn','video_to_audio_attn'):
@@ -154,18 +171,25 @@ class ComfyRoPECandidateTests(unittest.TestCase):
             self.assertIs(model.transformer_blocks[0].attn1,original)
             self.assertNotIn('_compute_rope_freqs',vars(model))
 
-    def test_06_faceid_phase_on_candidate_tables(self):
+    def test_06_faceid_phase_on_candidate_tables_cpu(self):
+        self.check_faceid_phase_on_candidate_tables('cpu')
+
+    @unittest.skipUnless(torch.backends.mps.is_available(), 'Requires Apple MPS')
+    def test_06_faceid_phase_on_candidate_tables_mps(self):
+        self.check_faceid_phase_on_candidate_tables('mps')
+
+    def check_faceid_phase_on_candidate_tables(self, device):
         rotate=bfs_reference()['_rotate_ref_block']
         model=tiny_model()
         positions=compute_video_positions(3,2,3,50.)
         # Use exact same native positions in both reference table generators.
         for precision in ('fp32','fp64'):
-            with candidate.model_rope(model,precision,device='mps'):
+            with candidate.model_rope(model,precision,device=device):
                 base=model._compute_rope_freqs(positions,32,128)
                 with reference_rope(model,12,6):
                     actual=model._compute_rope_freqs(positions,32,128)
-                expected=rotate((torch.from_numpy(array(base[0])).to(device='mps',dtype=torch.bfloat16),
-                    torch.from_numpy(array(base[1])).to(device='mps',dtype=torch.bfloat16),True),12,6,2.)
+                expected=rotate((torch.from_numpy(array(base[0])).to(device=device,dtype=torch.bfloat16),
+                    torch.from_numpy(array(base[1])).to(device=device,dtype=torch.bfloat16),True),12,6,2.)
                 for a,b in zip(actual[:2],expected[:2]):
                     error=float(np.max(np.abs(array(a)-array(b))))
                     print('candidate_faceid_phase',precision,error)

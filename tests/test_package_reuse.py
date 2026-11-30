@@ -76,6 +76,15 @@ class PackageReuseTests(unittest.TestCase):
         self.assertEqual(target.stat().st_mtime_ns, source.stat().st_mtime_ns)
         self.assertEqual(target.stat().st_nlink, 1)
 
+    def test_non_darwin_preserves_independent_serialized_file(self):
+        with mock.patch.object(reuse, 'sys', platform='linux'), \
+                mock.patch.object(files, '_clone_file') as clone:
+            original = self.fresh.read_bytes()
+            self.assertFalse(reuse.reuse_identical_file(self.fresh))
+            self.assertEqual(self.fresh.read_bytes(), original)
+            clone.assert_not_called()
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'Requires the Darwin clone path')
     def test_donor_change_during_clone_does_not_publish(self):
         original = self.fresh.read_bytes()
         def mutate(src, dst):
@@ -134,7 +143,8 @@ class ConversionReuseTests(unittest.TestCase):
             self.assertEqual(left.read_bytes(), right.read_bytes())
             self.assertNotEqual(left.stat().st_ino, right.stat().st_ino)
             self.assertEqual(right.stat().st_nlink, 1)
-            self._assert_shared(left, right)
+            if sys.platform == 'darwin':
+                self._assert_shared(left, right)
 
     def test_sdxl_real_array_serialization_reuses_exact_bytes(self):
         import numpy as np
@@ -148,7 +158,8 @@ class ConversionReuseTests(unittest.TestCase):
                 paths.append(Path(nodes.save_arrays_file(str(parent / 'vae'), arrays)))
             self.assertEqual(paths[0].read_bytes(), paths[1].read_bytes())
             self.assertNotEqual(paths[0].stat().st_ino, paths[1].stat().st_ino)
-            self._assert_shared(*paths)
+            if sys.platform == 'darwin':
+                self._assert_shared(*paths)
 
     def test_ltx25_private_worker_uses_verified_shared_copy_helper(self):
         from .. import ltx25_convert_worker as worker

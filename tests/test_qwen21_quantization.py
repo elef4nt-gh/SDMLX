@@ -1,6 +1,7 @@
 """Tiny CPU-reference format/Linear/loader gates; no full model allocations."""
 import copy
 import json
+import sys
 from pathlib import Path
 import tempfile
 import unittest
@@ -51,6 +52,29 @@ class QuantizedTests(unittest.TestCase):
             reference_values = torch.arange(256, dtype=torch.uint8).view(dtype).float().numpy()
             np.testing.assert_array_equal(as_float(fp8_lut(fmt)), reference_values)
 
+    def assert_convrot_weights(self, actual, expected, q, scale):
+        # The validated Apple CPU kernels match bit for bit, including zero-sum rows.
+        if sys.platform == "darwin":
+            np.testing.assert_array_equal(actual, expected)
+            return
+
+        width = q.shape[1]
+        basis = regular_h(width).numpy().astype(np.float64)
+        exact = (q.numpy().astype(np.float64) @ basis.T) * scale.numpy()
+        cancelled = exact == 0
+        np.testing.assert_array_equal(actual[~cancelled], expected[~cancelled])
+
+        # Only for exact cancellation, bound each backend against mathematical zero.
+        # One FP32 row-scale multiply and a width-term FP32 reduction. The basis
+        # multiply is exact (signed powers of two). Include the final BF16 rounding.
+        u = np.finfo(np.float32).eps / 2
+        gamma = (width + 1) * u / (1 - (width + 1) * u)
+        row_norm = np.abs(q.numpy().astype(np.float64)).sum(axis=1, keepdims=True)
+        row_bound = gamma * row_norm * np.abs(scale.numpy()) / width**0.5 * (1 + 2**-8)
+        bound = np.broadcast_to(row_bound, exact.shape)[cancelled]
+        for values in (actual, expected):
+            np.testing.assert_array_less(np.abs(values[cancelled]), bound)
+
     def test_reference_weights_outputs_and_unmerged_lora(self):
         generator = torch.Generator().manual_seed(72)
         for fmt, rotate in (("float8_e4m3fn", False), ("float8_e5m2", False),
@@ -62,20 +86,11 @@ class QuantizedTests(unittest.TestCase):
             plan = {"format":fmt, "convrot":rotate, "convrot_groupsize":256}
             layer = SourceQuantizedLinear(mx.array(q.numpy()), mx.array(scale.numpy()), plan)
             weight = reference(q, scale, fmt, 256, rotate)
+            actual = as_float(layer.compute_weight())
             if rotate:
-                from ..qwen21_native.quantized_linear import hadamard
-                scaled = layer.weight.astype(mx.float32) * layer.weight_scale
-                matrix = hadamard(256)
-                pre = as_float(mx.matmul(scaled.reshape(7,1,256), matrix.T, stream=mx.cpu)).reshape(7,256)
-                torch_scaled = q.float() * scale
-                ref = (torch_scaled.reshape(7,1,256) @ regular_h(256).T).reshape(7,256)
-                exact = torch_scaled.double() @ regular_h(256).double().T
-                print("QTRACE quant", np.max(abs(as_float(scaled)-torch_scaled.numpy())),
-                      np.max(abs(as_float(matrix)-regular_h(256).numpy())),
-                      float(pre[5,128]), float(ref[5,128]), float(exact[5,128]),
-                      float((torch_scaled[5].abs()/16).sum()), float(scale[5].item()),
-                      flush=True)
-            np.testing.assert_array_equal(as_float(layer.compute_weight()), as_float(weight))
+                self.assert_convrot_weights(actual, as_float(weight), q, scale)
+            else:
+                np.testing.assert_array_equal(actual, as_float(weight))
             x = mx.array(torch.randn((1,3,256), generator=generator).numpy()).astype(mx.bfloat16)
             dense = nn.Linear(256,7,bias=False)
             dense.weight = mx.array(weight.view(torch.uint16).numpy()).view(mx.bfloat16)
