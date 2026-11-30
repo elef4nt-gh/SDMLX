@@ -62,6 +62,19 @@ class QuantizedTests(unittest.TestCase):
             plan = {"format":fmt, "convrot":rotate, "convrot_groupsize":256}
             layer = SourceQuantizedLinear(mx.array(q.numpy()), mx.array(scale.numpy()), plan)
             weight = reference(q, scale, fmt, 256, rotate)
+            if rotate:
+                from ..qwen21_native.quantized_linear import hadamard
+                scaled = layer.weight.astype(mx.float32) * layer.weight_scale
+                matrix = hadamard(256)
+                pre = as_float(mx.matmul(scaled.reshape(7,1,256), matrix.T, stream=mx.cpu)).reshape(7,256)
+                torch_scaled = q.float() * scale
+                ref = (torch_scaled.reshape(7,1,256) @ regular_h(256).T).reshape(7,256)
+                exact = torch_scaled.double() @ regular_h(256).double().T
+                print("QTRACE quant", np.max(abs(as_float(scaled)-torch_scaled.numpy())),
+                      np.max(abs(as_float(matrix)-regular_h(256).numpy())),
+                      float(pre[5,128]), float(ref[5,128]), float(exact[5,128]),
+                      float((torch_scaled[5].abs()/16).sum()), float(scale[5].item()),
+                      flush=True)
             np.testing.assert_array_equal(as_float(layer.compute_weight()), as_float(weight))
             x = mx.array(torch.randn((1,3,256), generator=generator).numpy()).astype(mx.bfloat16)
             dense = nn.Linear(256,7,bias=False)

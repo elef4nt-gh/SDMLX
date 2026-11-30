@@ -76,7 +76,16 @@ class QwenNativeSamplerTests(unittest.TestCase):
                         conditions = [{'family': 'qwen21', 'hidden': np.array([[v]], np.float32),
                             'reference_latents': [np.full((1, 64, 2, 2), .25, np.float32)], 'image_slots': [1]}
                             for v in (.5, .25)]
-                    with mock.patch.object(runtime.residency, 'source_key', return_value=('tiny',)), \
+                    trace = (name, references, scheduler) == ('euler_ancestral', True, 'manual')
+                    frames = []
+                    native_frames = []
+                    original_step = runtime.FlowStep.step
+                    def trace_step(solver, index, x, denoised, **kw):
+                        out = original_step(solver, index, x, denoised, **kw)
+                        if trace:
+                            frames.append([np.array(v) for v in (x, x.astype(mx.bfloat16).astype(mx.float32), denoised, out)])
+                        return out
+                    with mock.patch.object(runtime.FlowStep, 'step', trace_step), mock.patch.object(runtime.residency, 'source_key', return_value=('tiny',)), \
                          mock.patch.object(runtime, 'validate_source', return_value=('/source', {})), \
                          mock.patch.object(runtime, 'load_component', side_effect=lambda r, n, m, interrupt: Model() if n == 'transformer' else VAE()), \
                          mock.patch.object(runtime, 'encode_text', return_value=[mx.array([[.5]])]), \
@@ -99,8 +108,17 @@ class QwenNativeSamplerTests(unittest.TestCase):
                         base = x.to(torch.bfloat16).float() * .125
                         pos = base + .5 + (.25 if references else 0.)
                         neg = base + .25 + (.25 if references else 0.)
-                        return neg + cfg * (pos - neg) if cfg > 1 else pos
+                        guided = neg + cfg * (pos - neg) if cfg > 1 else pos
+                        if trace:
+                            native_frames.append([v.numpy() for v in (x, x.bfloat16().float(), x - sigma * guided)])
+                        return guided
                     expected = oracle(name, pack(torch.from_numpy(initial)), curve, model_sampling, velocity, draw)
+                    if trace:
+                        for step, (m, ref) in enumerate(zip(frames,native_frames)):
+                            ref = [*ref, native_frames[step+1][0] if step+1<len(frames) else expected.numpy()]
+                            print("QTRACE sampler", step,
+                                  [(float(a[0,3,56]),float(b[0,3,56]),float(np.max(abs(a-b)))) for a,b in zip(m,ref)],
+                                  flush=True)
                     expected = expected.reshape(1, 2, 2, 64).permute(0, 3, 1, 2).numpy()
                     np.testing.assert_allclose(result, expected, rtol=2e-5, atol=2e-6)
                     self.assertEqual(progress, [1, 2, 3, 4])
