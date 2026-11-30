@@ -20,11 +20,12 @@ Pick it in **SDMLX Loader Universal**. The first run saves a reusable `.sdmlx` p
 
 If you’re building the graph yourself, wire the loader’s model and VAE into **SDMLX KSampler**. Connect the loader’s CLIP output to two **SDMLX CLIP Text Encode** nodes, one for each prompt. Feed those into the sampler’s positive and negative inputs, add an **Empty Latent Image**, and connect the sampler’s image output to **Save Image**.
 
-## What you can run in 0.3.0
+## What you can run
 
 - **SDXL** — Generate, inpaint and upscale with SDXL checkpoints like Juggernaut XL. You can use LoRAs, guide a shot with ControlNet Union ProMax, or bring in a reference with IP-Adapter.
 - **FLUX.1 and FLUX.2 Klein** — Both can generate images from a prompt. Use FLUX.1 Kontext to edit from a reference. Klein can work with several reference images in the same edit.
 - **Qwen Image** — Use 2512 for text-to-image or 2511 for edits. For Image 2.1, try the standard workflow first. There are also templates for the 8-step Turbo patch and both 6-step Pruna variants.
+- **Z-Image-Turbo** — Generate an image in 8 steps with the BF16 model. You can also use a trained transformer LoRA. [Z-Image-Turbo setup](docs/Z_IMAGE_TURBO.md)
 - **Krea 2 Turbo** — The text-to-image template runs in 8 steps.
 - **MOSS Image** — Start with SFT, or use the DMD8 workflow with its matching LoRA for an 8-step run.
 - **LTX video** — Pick Dev or Distilled for LTX-2.3. The LTX-2.5 Native Distilled workflow uses its own runtime. [LTX-2.5 setup](docs/LTX25_RUNTIME_SETUP.md)

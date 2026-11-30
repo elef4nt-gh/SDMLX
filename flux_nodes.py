@@ -2632,6 +2632,9 @@ class SDMLXFluxNativeLoader:
 
     def _load(self, model_name: str, source_contract="auto"):
         path = _full_diffusion_model_path(model_name)
+        from . import zimage_nodes
+        if zimage_nodes.looks_like_checkpoint(path):
+            return (zimage_nodes.model_handle(path),)
         from .moss_assets import looks_like_checkpoint as is_moss_checkpoint, model_handle as moss_model
         if is_moss_checkpoint(path):
             return (moss_model(path),)

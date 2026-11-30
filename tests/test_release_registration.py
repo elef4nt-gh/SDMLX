@@ -22,6 +22,7 @@ MOSS_CATEGORIES = {
     "SDMLX_MOSSRegionalLoraLoader": "SDMLX/Loaders",
 }
 TEMPLATES = {
+    "Z_Image_Turbo_Standard",
     "Krea_2_Turbo_Standard", "LTX_2_3_dev", "LTX_2_3_custom_dev",
     "LTX_2_3_distilled", "LTX_2_3_custom_distilled", "LTX_2_5_Native_Distilled_Standard",
     "MOSS_SFT_BF16_Standard", "MOSS_DMD8_BF16_Standard", "Qwen_Image_2_1_Standard",

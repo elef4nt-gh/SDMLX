@@ -2,7 +2,7 @@
 
 Pick the workflow you want to try, then grab the files for it below. If you haven’t installed SDMLX yet, start with the [README](../README.md#getting-started). If you downloaded the suite as an archive, unpack the `sdmlx` folder into `ComfyUI/custom_nodes/` first. From your ComfyUI folder, run `python -m pip install -r custom_nodes/sdmlx/requirements.txt` with ComfyUI’s Python, then restart ComfyUI.
 
-Open **Templates → sdmlx** for the nine standard workflows and three Qwen speed patch examples. You can also use **Open** to load any of the [workflow JSON files](../example_workflows). Feel free to open a template before downloading the weights to see what it uses.
+Open **Templates → sdmlx** for the ten standard workflows and three Qwen speed patch examples. You can also use **Open** to load any of the [workflow JSON files](../example_workflows). Feel free to open a template before downloading the weights to see what it uses.
 
 The paths below start in your configured ComfyUI model folder (`models/` by default). Keep the filenames and subfolders as shown, then refresh the model list in ComfyUI. If you already have a complete `.sdmlx` package for that model, select it in **SDMLX Loader Universal**.
 
@@ -27,6 +27,18 @@ The easiest setup uses three files from the same [Comfy-Org download](https://hu
 The Universal Loader links the text encoder and VAE when it converts the diffusion model. The standard workflow runs without a prompt enhancer. If you already have the full Hugging Face folder layout, follow the note in the template to use it.
 
 Leave **Speed Patch** on **None** for the standard workflow. To try fewer steps, pick **Qwen Turbo r128** (8 steps, a rank-128 patch derived from the official Turbo model), **Pruna v0.2** (6 steps) or **Pruna v0.2 upsampled** (6 steps). All three examples use CFG 1, an empty negative prompt and patch strength 1.
+
+## Z-Image-Turbo
+
+Open **Z_Image_Turbo_Standard** and select `z_image_turbo_bf16.safetensors` in the Universal Loader. It picks up the Qwen3-4B text encoder and FLUX.1 VAE from your ComfyUI model folders. [Model downloads](https://docs.comfy.org/tutorials/image/z-image/z-image-turbo)
+
+| File | Put it in |
+| --- | --- |
+| `z_image_turbo_bf16.safetensors` | `diffusion_models/` |
+| `qwen_3_4b.safetensors` | `text_encoders/` |
+| `ae.safetensors` | `vae/` |
+
+To try a trained transformer LoRA, put a Suite LoRA Loader between the model loader and the sampler. [Z-Image-Turbo guide](Z_IMAGE_TURBO.md)
 
 ## Krea 2 Turbo
 
@@ -78,6 +90,7 @@ These are the settings in the templates, so you can get a first render before ch
 | [Qwen Turbo r128](../example_workflows/Qwen_Image_2_1_Turbo_r128_8_Step.json) | 1024 × 1024, 8 steps, CFG 1, Euler/simple with the patch’s sigma curve |
 | [Pruna v0.2](../example_workflows/Qwen_Image_2_1_Pruna_v0_2_6_Step.json) | 1024 × 1024, 6 steps, CFG 1, Euler/simple with the patch’s sigma curve |
 | [Pruna v0.2 upsampled](../example_workflows/Qwen_Image_2_1_Pruna_v0_2_Upsampled_6_Step.json) | 1024 × 1024, 6 steps, CFG 1, Euler/simple with the patch’s sigma curve |
+| [Z-Image-Turbo](../example_workflows/Z_Image_Turbo_Standard.json) | 1024 × 1024, 8 steps, CFG 1, `res_multistep` / `simple`, shift 3 |
 | Krea 2 Turbo | 1024 × 1024, 8 steps, CFG 1, Euler/simple |
 | MOSS SFT | 1024 × 1024, 25 steps, CFG 2.5, `er_sde` / `simple` |
 | MOSS DMD8 | 1024 × 1024, 8 steps, CFG 1, `euler` / `MOSSImageScheduler`, original DMD LoRA at strength 1 |

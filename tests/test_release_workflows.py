@@ -17,6 +17,7 @@ DECODE = "SDMLX_VAEDecode"
 QWEN = "diffusion_models/qwen_image_2.1_bf16.safetensors"
 MOSS = "diffusion_models/moss_image_sft_bf16.safetensors"
 IMAGES = {
+    "Z_Image_Turbo_Standard": ("diffusion_models/z_image_turbo_bf16.safetensors", 8, 1, "res_multistep", "simple", "None"),
     "Krea_2_Turbo_Standard": ("diffusion_models/krea2/Krea-2-Turbo/turbo.safetensors", 8, 1, "euler", "simple", "None"),
     "MOSS_SFT_BF16_Standard": (MOSS, 25, 2.5, "er_sde", "simple", "None"),
     "MOSS_DMD8_BF16_Standard": (MOSS, 8, 1, "euler", "MOSSImageScheduler", "None"),
@@ -88,6 +89,11 @@ class ReleaseWorkflowTests(unittest.TestCase):
                     (SAMPLER, "positive"): ("positive", 0), (SAMPLER, "negative"): ("negative", 0),
                     (SAMPLER, "latent_image"): ("EmptyLatentImage", 0),
                 }
+                if name == "Z_Image_Turbo_Standard":
+                    zero = "SDMLX_ConditioningZeroOut"
+                    del expected["negative", "mlx_clip"]
+                    expected[zero, "conditioning"] = "positive", 0
+                    expected[SAMPLER, "negative"] = zero, 0
                 if dmd:
                     self.assertEqual(w[LORA], ["MOSS_Image_SFT_8_steps_dmd_v0.1.safetensors", 1, True])
                     expected.update({(LORA, "sdmlx_model"): (LOADER, 0), (LORA, "mlx_clip"): (LOADER, 1)})
