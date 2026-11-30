@@ -1,0 +1,67 @@
+name: Tests
+
+# Runs the SDMLX contract tests on every push and pull request.
+# GitHub's Linux machines have no Apple GPU, so MLX runs on the CPU here.
+# Real-image and memory acceptance run separately on Apple Silicon.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  COMFYUI_VERSION: 4fcb66254e833ef1f22a81f8bcdd033b57579618  # v0.46.4
+
+jobs:
+  tests:
+    name: Contract tests (Linux, MLX on CPU)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out ComfyUI
+        uses: actions/checkout@v5
+        with:
+          repository: comfyanonymous/ComfyUI
+          ref: ${{ env.COMFYUI_VERSION }}
+          path: ComfyUI
+
+      - name: Check out SDMLX
+        uses: actions/checkout@v5
+        with:
+          path: ComfyUI/custom_nodes/SDMLX
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            ComfyUI/requirements.txt
+            ComfyUI/custom_nodes/SDMLX/requirements.txt
+            ComfyUI/custom_nodes/SDMLX/.github/workflows/tests.yml
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch==2.15.0 torchvision==0.29.1 --index-url https://download.pytorch.org/whl/cpu
+          # FaceID recognition uses external models. Its contract tests stub the recognition backend.
+          grep -vE '^(insightface|onnxruntime)([<=>; ]|$)' ComfyUI/custom_nodes/SDMLX/requirements.txt > sdmlx-test-requirements.txt
+          python -m pip install "mlx[cpu]==0.32.5" mlx-arsenal==0.19.0 mlx-lm==0.32.2 \
+            transformers==5.24.1 toml httpx diffusers scipy opencv-python-headless \
+            -r ComfyUI/requirements.txt -r sdmlx-test-requirements.txt
+          python -m pip check
+
+      - name: Stage pinned reference inputs
+        run: python ComfyUI/custom_nodes/SDMLX/.github/scripts/fetch_release_test_references.py ComfyUI/custom_nodes
+
+      - name: Run tests
+        working-directory: ComfyUI/custom_nodes
+        env:
+          HF_HUB_OFFLINE: "1"
+          PYTHONPATH: ${{ github.workspace }}/ComfyUI
+          SDMLX_COMFY_REFERENCE: ${{ github.workspace }}/ComfyUI
+          COMFYUI_ROOT: ${{ github.workspace }}/ComfyUI
+        run: python SDMLX/.github/scripts/run_tests.py

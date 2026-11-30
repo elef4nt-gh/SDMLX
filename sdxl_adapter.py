@@ -416,6 +416,20 @@ def map_clip_g_weights(weights):
 def _map_clip_weights(weights):
     mapped = []
     for key, value in weights.items():
+        # Some community exports retain an embedding wrapper alongside the
+        # canonical parameter. Comfy's strict=False load ignores that extra
+        # path; it must not be turned into an MLX module named "wrapped".
+        if key in (
+            "text_model.embeddings.token_embedding.wrapped.weight",
+            "embeddings.token_embedding.wrapped.weight",
+        ):
+            canonical = key.replace(".wrapped.weight", ".weight")
+            if canonical not in weights:
+                raise ValueError(
+                    f"SDMLX: CLIP contains {key}, but the canonical {canonical} "
+                    "is missing. A wrapper-only embedding export is not supported."
+                )
+            continue
         if key.endswith("position_ids") or key.endswith("position_ids.weight"):
             continue
         if key.startswith("text_model."):

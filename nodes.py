@@ -1,3 +1,4 @@
+import functools
 import hashlib
 import gc
 import json
@@ -8,7 +9,10 @@ import shutil
 import subprocess
 import sys
 import time
+from collections.abc import Mapping
 from pathlib import Path
+
+from .png_prompt import POSITIVE_PROMPT_KEY, image_with_prompt, sampler_outputs
 
 SDMLX_IMPORT_ERROR = None
 
@@ -55,7 +59,7 @@ except ModuleNotFoundError as exc:
             "Install SDMLX on Apple Silicon with its package requirements."
         )
 
-SDMLX_VERSION = "0.1.22"
+SDMLX_VERSION = "0.3.0"
 SDMLX_CACHE_VERSION = "adapter-v7"
 
 if SDMLX_IMPORT_ERROR is None:
@@ -189,8 +193,8 @@ SDXL_SIZE_PRESETS = [
     "640x1536",
 ]
 SIZE_PRESETS = ["Custom"] + SDXL_SIZE_PRESETS
-SCHEDULERS = ["normal", "karras", "exponential", "sgm_uniform", "simple"]
-SAMPLERS = ["euler", "euler_ancestral", "heun", "dpmpp_2m", "lcm"]
+SCHEDULERS = ["normal", "karras", "exponential", "sgm_uniform", "simple", "beta"]
+SAMPLERS = ["euler", "euler_ancestral", "heun", "dpmpp_2m", "lcm", "er_sde", "res_multistep"]
 TILED_UPSCALE_SCALE_OPTIONS = ["1.5x", "2x", "3x", "4x", "custom"]
 MASK_DETAILER_SCALE_OPTIONS = ["1.5x", "2x", "3x", "4x"]
 HIRES_RESIZE_METHODS = ["lanczos", "bicubic", "bilinear"]
@@ -221,6 +225,12 @@ SPEED_PATCH_LABELS = {
 SPEED_PATCH_BY_LABEL = {label: name for name, label in SPEED_PATCH_LABELS.items()}
 SUPPORTED_SPEED_LORA_PLACEHOLDER = "Put a supported speed LoRA in models/loras"
 SUPPORTED_SPEED_LORA_PATCHES = {
+    "ltx-2.3-22b-distilled-lora-384-1.1.safetensors": {
+        "operation": "ltx2_dmd_merge",
+        "source_repo": "Lightricks/LTX-2.3",
+        "source_file": "ltx-2.3-22b-distilled-lora-384-1.1.safetensors",
+        "recommendations": {"strength": 0.5, "pipeline_contract": "merged_distilled"},
+    },
     "dmd2_sdxl_4step_lora_fp16.safetensors": {
         "package": "dmd2_sdxl_4step_lora_fp16.sdmlxpatch",
         "source_repo": "tianweiy/DMD2",
@@ -1374,6 +1384,12 @@ def speed_patch_dir():
 def normalized_speed_patch_name(speed_patch):
     if not speed_patch or speed_patch == SPEED_PATCH_NONE:
         return None
+    from .moss_speed_patch import LABEL as moss_speed_patch
+    if speed_patch == moss_speed_patch:
+        raise ValueError("MOSS Image SFT Speed Patch requires a MOSS Image model")
+    from .qwen21_speed_patches import is_selection as is_qwen21_speed_patch
+    if is_qwen21_speed_patch(speed_patch):
+        raise ValueError("Qwen Image 2.1 Speed Patches require the Qwen21 standard KSampler route")
     if is_qwen_speed_patch_selection(speed_patch):
         return None
     value = str(speed_patch)
@@ -1423,10 +1439,10 @@ def invalidate_speed_patch_options_cache():
     SPEED_PATCH_OPTIONS_CACHE = None
 
 
-def speed_patch_options():
+def speed_patch_families():
     global SPEED_PATCH_OPTIONS_CACHE
     if SPEED_PATCH_OPTIONS_CACHE is not None:
-        return list(SPEED_PATCH_OPTIONS_CACHE)
+        return SPEED_PATCH_OPTIONS_CACHE
 
     names = set(KNOWN_SPEED_PATCHES)
     try:
@@ -1442,16 +1458,27 @@ def speed_patch_options():
                     SPEED_PATCH_MARKED_PACKAGES.add(package_path)
     except Exception:
         pass
-    labels = [speed_patch_label(name) for name in names]
+    families = dict.fromkeys((speed_patch_label(name) for name in names), "sdxl")
     try:
         from .qwen_nodes import qwen_acceleration_patch_options
 
-        labels.extend(qwen_acceleration_patch_options())
+        families.update(dict.fromkeys(qwen_acceleration_patch_options(), "qwen"))
     except Exception:
         pass
-    options = [SPEED_PATCH_NONE] + sorted(set(labels), key=str.lower)
-    SPEED_PATCH_OPTIONS_CACHE = tuple(options)
-    return list(options)
+    from .qwen21_speed_patches import PROFILES as qwen21_speed_profiles
+    families.update(dict.fromkeys(qwen21_speed_profiles, "qwen21"))
+    from .moss_speed_patch import LABEL as moss_speed_patch
+    families[moss_speed_patch] = "moss-image"
+    SPEED_PATCH_OPTIONS_CACHE = families
+    return families
+
+
+def speed_patch_options():
+    return [SPEED_PATCH_NONE, *sorted(speed_patch_families(), key=str.lower)]
+
+
+def speed_patch_widget():
+    return speed_patch_options(), {"default": SPEED_PATCH_NONE, "sdmlxPatchFamilies": speed_patch_families()}
 
 
 def speed_patch_package_path(package_name):
@@ -4271,6 +4298,8 @@ def _canonical_sdmlx_family(value):
         return "flux1"
     if family in {"flux2", "flux.2", "flux2-klein"}:
         return "flux2-klein"
+    if family in {"ltx2", "ltx-2", "ltx2.3", "ltx-2.3"}:
+        return "ltx2"
     if family == "sdxl":
         return "sdxl"
     return family or "unknown"
@@ -4283,7 +4312,7 @@ def sdmlx_runtime_family(handle):
         explicit = set()
         for key in ("model_family", "base_model_family", "type"):
             family = _canonical_sdmlx_family(handle.get(key))
-            if family in {"sdxl", "qwen", "flux1", "flux2-klein"}:
+            if family in {"sdxl", "qwen", "flux1", "flux2-klein", "ltx2", "qwen21-lab", "qwen21", "krea2", "wan22-lab", "moss-image"}:
                 explicit.add(family)
         if len(explicit) > 1:
             raise RuntimeError(
@@ -4347,8 +4376,13 @@ def require_sdmlx_runtime_pairing(
 ):
     family = require_sdmlx_family(model, allowed, operation)
     if vae is not None:
-        vae_family = require_sdmlx_family(vae, {family}, operation, role="VAE")
-        if vae_family != family:
+        vae_allowed = {family, "qwen"} if family == "krea2" else {family}
+        if family == "moss-image":
+            from .moss_assets import resolve_vae
+            resolve_vae(vae)  # Validate the physical FLUX.2 autoencoder before pairing.
+            vae_allowed.add("flux2-klein")
+        vae_family = require_sdmlx_family(vae, vae_allowed, operation, role="VAE")
+        if vae_family not in vae_allowed:
             raise RuntimeError(f"{operation}: model and VAE families do not match.")
     for label, conditioning in (("positive conditioning", positive), ("negative conditioning", negative)):
         if conditioning is None:
@@ -4475,7 +4509,7 @@ def is_flux_vae_file(path):
         return False
 
 
-def sdmlx_checkpoint_display_options():
+def sdmlx_checkpoint_display_options(package_families=None):
     import folder_paths
 
     checkpoint_paths = list(folder_paths.get_filename_list("checkpoints"))
@@ -4493,7 +4527,32 @@ def sdmlx_checkpoint_display_options():
         display_name = f"diffusion_models/{model_path}"
         display_to_path[display_name] = display_name
         options.append(display_name)
-    for package_name in sdmlx_package_options():
+    try:
+        diffusion_roots = [Path(root).expanduser() for root in folder_paths.get_folder_paths("diffusion_models")]
+    except Exception:
+        diffusion_roots = []
+    for root in diffusion_roots:
+        if not root.is_dir():
+            continue
+        try:
+            extra_models = sorted(
+                (
+                    path
+                    for path in root.rglob("*")
+                    if path.is_file()
+                    and path.suffix.lower() == ".gguf"
+                    and not any(part.startswith(".") for part in path.relative_to(root).parts)
+                ),
+                key=lambda path: str(path).lower(),
+            )
+        except OSError:
+            continue
+        for path in extra_models:
+            model_path = path.relative_to(root).as_posix()
+            display_name = f"diffusion_models/{model_path}"
+            display_to_path[display_name] = display_name
+            options.append(display_name)
+    for package_name in sdmlx_package_options(package_families):
         display_name = f"{SDMLX_PACKAGE_MENU_PREFIX}/{package_name}"
         display_to_path[display_name] = display_name
         options.append(display_name)
@@ -4528,6 +4587,19 @@ def sdmlx_resolve_checkpoint_path(checkpoint_path_name):
             path = None
         if path and os.path.exists(path):
             return path
+        try:
+            diffusion_roots = folder_paths.get_folder_paths("diffusion_models")
+        except Exception:
+            diffusion_roots = []
+        for root in diffusion_roots:
+            try:
+                resolved_root = Path(root).expanduser().resolve()
+                candidate = (resolved_root / name).resolve()
+                candidate.relative_to(resolved_root)
+            except (OSError, ValueError):
+                continue
+            if candidate.is_file():
+                return str(candidate)
 
     try:
         path = folder_paths.get_full_path("checkpoints", checkpoint_path_name)
@@ -4567,6 +4639,9 @@ def sdmlx_resolve_checkpoint_path(checkpoint_path_name):
 
 def sdmlx_text_encoder_display_options():
     import folder_paths
+    from .qwen35_local import local_options
+    local_pe = local_options()
+    local_pe_paths = set(local_pe.values())
 
     def is_sharded_qwen3_text_encoder_dir(path):
         path = Path(path)
@@ -4598,6 +4673,9 @@ def sdmlx_text_encoder_display_options():
 
     try:
         for name in folder_paths.get_filename_list("text_encoders"):
+            full_path = folder_paths.get_full_path("text_encoders", name)
+            if full_path and str(Path(full_path).resolve().parent) in local_pe_paths:
+                continue  # Show complete PE folders, never their individual shards.
             first_segment = str(name).split("/", 1)[0]
             if first_segment in hidden_sharded_prefixes:
                 continue
@@ -4605,6 +4683,20 @@ def sdmlx_text_encoder_display_options():
             options.append(name)
     except Exception:
         pass
+    try:
+        from .ltx2_text_encoder import ltx2_text_encoder_display_options
+
+        for display_name, package_path in ltx2_text_encoder_display_options(cache_dir()).items():
+            if package_path:
+                display_to_path[display_name] = ("__path__", package_path)
+            options.append(display_name)
+    except Exception:
+        pass
+    from .qwen21_assets import CLIP_NAME as QWEN21_CLIP_NAME, DOWNLOAD_CLIP_NAME, local_encoder
+    if local_encoder(cache_dir()):
+        options.append(QWEN21_CLIP_NAME)
+    if not local_encoder(cache_dir()) and not any(Path(name).name == "qwen3vl_8b_bf16.safetensors" for name in options):
+        options.append(DOWNLOAD_CLIP_NAME)
     options = sorted(dict.fromkeys(options), key=str.lower)
     return options, display_to_path
 
@@ -4876,7 +4968,8 @@ def ensure_macos_custom_icon(path):
             or int(os.path.getmtime(icon_target)) < int(os.path.getmtime(icon_source))
         )
         if needs_copy:
-            shutil.copyfile(icon_source, icon_target)
+            from .package_files import clone_or_copy
+            clone_or_copy(icon_source, icon_target, overwrite=True)
         if needs_copy or not macos_icon_has_resource_fork(icon_target):
             if not prepare_macos_custom_icon_file(icon_target):
                 return False
@@ -4991,7 +5084,7 @@ def weight_group_digest(arrays):
         digest.update(key.encode("utf-8"))
         digest.update(str(value.dtype).encode("utf-8"))
         digest.update(str(tuple(value.shape)).encode("utf-8"))
-        digest.update(value.tobytes())
+        digest.update(value.view(np.uint8))
     return digest.hexdigest()[:24]
 
 
@@ -5002,11 +5095,16 @@ def save_arrays_file(path, arrays):
             os.remove(existing)
     try:
         from safetensors.numpy import save_file
-        save_file(arrays, path + ".safetensors")
-        return path + ".safetensors"
+        # Some NumPy writers serialize the backing bytes of a transposed view.
+        contiguous = {key: np.asarray(value, order="C") for key, value in arrays.items()}
+        save_file(contiguous, path + ".safetensors")
+        saved_path = path + ".safetensors"
     except Exception:
         np.savez_compressed(path + ".npz", **arrays)
-        return path + ".npz"
+        saved_path = path + ".npz"
+    from .package_reuse import reuse_identical_file
+    reuse_identical_file(saved_path)
+    return saved_path
 
 
 def load_weight_file(path):
@@ -5027,23 +5125,8 @@ def load_weight_group(path):
 
 
 def clone_or_copy_file(source_path, target_path):
-    os.makedirs(os.path.dirname(target_path), exist_ok=True)
-    if os.path.exists(target_path):
-        os.remove(target_path)
-    if sys.platform == "darwin":
-        try:
-            result = subprocess.run(
-                ["cp", "-c", source_path, target_path],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                check=False,
-            )
-            if result.returncode == 0 and os.path.exists(target_path):
-                return "apfs_clone"
-        except Exception:
-            pass
-    shutil.copy2(source_path, target_path)
-    return "copy"
+    from .package_files import clone_or_copy
+    return clone_or_copy(source_path, target_path, overwrite=True)
 
 
 def reusable_package_component_path(component, digest, exclude_package_path=None):
@@ -5073,12 +5156,15 @@ def save_package_component(package_path, component, weights, reuse_existing=Fals
         target_path = os.path.join(package_path, component + suffix)
         clone_mode = clone_or_copy_file(source_path, target_path)
         saved_path = target_path
-        log_timing(
-            f"SDMLX: Package component reused: "
-            f"{component}/{os.path.basename(saved_path)} ({clone_mode})"
-        )
-    else:
+        if component == "clip_g" and weight_group_digest(load_weight_file(saved_path)) != digest:
+            # A legacy donor can advertise the intended digest but contain the raw projection.
+            source_path = None
+        else:
+            log_timing(f"SDMLX: Package component reused: {component}/{os.path.basename(saved_path)} ({clone_mode})")
+    if not source_path:
         saved_path = save_arrays_file(os.path.join(package_path, component), arrays)
+        if component == "clip_g" and weight_group_digest(load_weight_file(saved_path)) != digest:
+            raise ValueError(f"SDMLX: CLIP-G checksum mismatch after writing {saved_path}.")
         log_timing(f"SDMLX: Package component saved: {component}/{os.path.basename(saved_path)}")
     return {
         "storage": "package",
@@ -5111,7 +5197,18 @@ def load_cached_weight_group(package_path, component):
     components = (manifest or {}).get("components")
     entry = components.get(component) if isinstance(components, dict) else None
     path = component_entry_path(package_path, component, entry)
-    return load_weight_file(path) if path else None
+    weights = load_weight_file(path) if path else None
+    if component == "clip_g" and weights is not None and entry.get("digest"):
+        expected = entry["digest"]
+        if weight_group_digest(weights) != expected:
+            projection = weights.get("text_projection.weight")
+            if projection is not None and projection.ndim == 2 and projection.shape[0] == projection.shape[1]:
+                weights["text_projection.weight"] = mx.contiguous(projection.T)
+                if weight_group_digest(weights) == expected:
+                    print(f"SDMLX: Corrected legacy CLIP-G projection in memory for {package_path}.")
+                    return weights
+            raise ValueError(f"SDMLX: CLIP-G checksum mismatch in {path}. Check the package against its source.")
+    return weights
 
 
 def validate_text_encoder_weight_groups(groups, source_label, error_cls=ValueError):
@@ -5144,18 +5241,147 @@ def validate_text_encoder_weight_groups(groups, source_label, error_cls=ValueErr
         )
 
 
-def sdmlx_package_options():
+def sdmlx_package_options(package_families=None):
     root = cache_dir()
     if not os.path.isdir(root):
         return []
     packages = []
     for package_path in iter_sdmlx_package_dirs(root):
-        rel_path = os.path.relpath(package_path, root)
-        packages.append(rel_path.replace(os.sep, "/"))
+        manifest = read_cache_manifest(package_path) or {}
+        if (
+            manifest.get("asset_type") == "text_encoder"
+            or manifest.get("package_format") == "sdmlx-text-encoder-v1"
+        ):
+            continue
+        rel_path = os.path.relpath(package_path, root).replace(os.sep, "/")
+        packages.append(rel_path)
+        if package_families is not None:
+            try:
+                family = sdmlx_runtime_family(manifest)
+            except RuntimeError:  # Conflicting markers cannot guide the menu.
+                family = "unknown"
+            if family != "unknown":
+                package_families[rel_path] = family
     packages = sorted(packages, key=str.lower)
     for name in packages:
         mark_macos_package(os.path.join(root, name))
     return packages
+
+
+def resolve_ltx2_connector_runtime_contract(model):
+    from .ltx2_contract import inspect_ltx2_package
+    from .ltx2_conversion.dmd import distilled_connector_plan, inspect_ltx2_connector
+
+    model_dir = Path(str(model.get("model_dir") or "")).expanduser().resolve()
+    base_connector = model_dir / "connector.safetensors"
+    base_schema = inspect_ltx2_connector(base_connector)
+    missing = tuple(base_schema["missing_aggregate_keys"])
+    if not missing:
+        return {
+            **model,
+            "connector_runtime_contract": {
+                "mode": "base_complete",
+                "base_connector": str(base_connector),
+                "base_tensor_count": base_schema["tensor_count"],
+                "supplement_keys": (),
+            },
+        }
+
+    candidates = []
+    seen = {str(model_dir)}
+    search_roots = (model_dir.parent, Path(cache_dir()).expanduser().resolve())
+    candidate_paths = []
+    searched = set()
+    for root in search_roots:
+        root_key = str(root)
+        if root_key in searched:
+            continue
+        searched.add(root_key)
+        candidate_paths.extend(Path(path) for path in iter_sdmlx_package_dirs(root))
+    for candidate in candidate_paths:
+        try:
+            resolved = candidate.expanduser().resolve()
+            key = str(resolved)
+            if key in seen:
+                continue
+            seen.add(key)
+            package = inspect_ltx2_package(resolved)
+            donor_connector = resolved / "connector.safetensors"
+            donor_schema = inspect_ltx2_connector(donor_connector)
+            if donor_schema["missing_aggregate_keys"]:
+                continue
+            plan = distilled_connector_plan(base_connector, donor_connector)
+        except (OSError, TypeError, ValueError):
+            continue
+        if tuple(plan["supplement_keys"]) != missing:
+            continue
+        priority = (
+            0 if package.get("package_origin") == "official_legacy" else 1,
+            0 if package.get("pipeline_contract") == "native_distilled" else 1,
+            key.lower(),
+        )
+        candidates.append((priority, resolved, plan))
+
+    if not candidates:
+        raise ValueError(
+            "LTX-2.3 connector is missing the four Gemma audio/video aggregate "
+            "projections and no compatible complete LTX-2.3 container is installed. "
+            "Load the official LTX-2.3 MLX container once, then reload this model."
+        )
+
+    _priority, donor_dir, plan = min(candidates, key=lambda item: item[0])
+    return {
+        **model,
+        "connector_runtime_contract": {
+            "mode": "base_plus_ltx23_aggregates",
+            "base_connector": plan["base_connector"],
+            "donor_connector": plan["donor_connector"],
+            "donor_model_dir": str(donor_dir),
+            "base_tensor_count": plan["base_tensor_count"],
+            "donor_tensor_count": plan["donor_tensor_count"],
+            "supplement_keys": tuple(plan["supplement_keys"]),
+        },
+    }
+
+
+def resolve_ltx2_dmd_upscaler_model_dir(model):
+    from .ltx2_contract import inspect_ltx2_package, validate_ltx2_upscaler_model_dir
+
+    model_dir = Path(str(model.get("model_dir") or "")).expanduser().resolve()
+    candidates = [model_dir]
+    candidates.extend(Path(path) for path in iter_sdmlx_package_dirs(cache_dir()))
+
+    resolved = []
+    seen = set()
+    for candidate in candidates:
+        try:
+            key = str(candidate.resolve())
+        except Exception:
+            key = str(candidate)
+        if key in seen:
+            continue
+        seen.add(key)
+        try:
+            package = inspect_ltx2_package(candidate)
+            validated = validate_ltx2_upscaler_model_dir(candidate)
+        except (OSError, ValueError):
+            continue
+        priority = (
+            0 if candidate == model_dir else 1,
+            0 if package.get("package_origin") == "official_legacy" else 1,
+            0 if package.get("pipeline_contract") == "native_distilled" else 1,
+            key.lower(),
+        )
+        resolved.append((priority, validated))
+
+    if not resolved:
+        raise ValueError(
+            "LTX-2 transient DMD requires an installed LTX-2.3 package with the "
+            "v1.1 spatial upscaler weight and config. Load the official native-Distilled "
+            "package once, then attach the DMD LoRA again."
+        )
+    resolved.sort(key=lambda item: item[0])
+    return resolved[0][1]
 
 
 def manifest_is_qwen_package(manifest):
@@ -5172,6 +5398,42 @@ def manifest_is_flux2_package(manifest):
     family = str(manifest.get("model_family") or manifest.get("base_model_family") or "").strip().lower()
     package_format = str(manifest.get("package_format") or manifest.get("format") or "").strip().lower()
     return family == "flux2-klein" or package_format == "sdmlx-flux2-klein-package-v1"
+
+
+class PackageUNetWeights(Mapping):
+    """Read original weights on each build without keeping evaluated tensors in Comfy's handle."""
+
+    def __init__(self, path, keys):
+        self.path = Path(path)
+        self._keys = tuple(keys)
+        self._identity = self._file_identity()
+
+    def _file_identity(self):
+        stat = self.path.stat()
+        return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns
+
+    def _read(self):
+        if self._file_identity() != self._identity:
+            raise RuntimeError(f"SDMLX: UNet package component changed; reload the checkpoint: {self.path}")
+        weights = load_weight_file(str(self.path))
+        if weights is None or self._file_identity() != self._identity:
+            raise RuntimeError(f"SDMLX: Cannot reload the original UNet weights from {self.path}")
+        return weights
+
+    def items(self):
+        return self._read().items()
+
+    def values(self):
+        return self._read().values()
+
+    def __getitem__(self, key):
+        return self._read()[key]
+
+    def __iter__(self):
+        return iter(self._keys)
+
+    def __len__(self):
+        return len(self._keys)
 
 
 def _sdxl_runtime_handles(unet, clip_l, clip_g, vae, cache_key):
@@ -5203,6 +5465,36 @@ def _backfill_sdxl_manifest_family(package_path, manifest):
 
 def load_sdmlx_package(package_path, preload=False):
     manifest = read_cache_manifest(package_path)
+    from .moss_assets import FORMATS as MOSS_FORMATS, load_package as load_moss_package
+    if manifest and manifest.get("package_format") in MOSS_FORMATS:
+        return load_moss_package(package_path, manifest)
+    from .krea2_assets import FORMATS as KREA2_FORMATS, load_package as load_krea2_package
+    if manifest and manifest.get("package_format") in KREA2_FORMATS:
+        return load_krea2_package(package_path, manifest)
+    from .qwen21_assets import FORMATS as QWEN21_FORMATS, load_package as qwen21_package_handles
+    if manifest and manifest.get("package_format") in QWEN21_FORMATS:
+        return qwen21_package_handles(package_path, manifest)
+    from .ltx25_lab import is_package as is_ltx25_lab_package, package_handles as ltx25_lab_handles
+    if is_ltx25_lab_package(manifest):
+        return ltx25_lab_handles(package_path, preload=preload)
+    try:
+        from .ltx2_contract import load_ltx2_package_handles, looks_like_ltx2_package
+
+        if looks_like_ltx2_package(package_path, manifest):
+            model, clip, vae = load_ltx2_package_handles(package_path, preload=preload)
+            model = resolve_ltx2_connector_runtime_contract(model)
+            handles = (model, clip, vae)
+            mark_macos_package(package_path)
+            log_timing(
+                "SDMLX Loader Universal: loaded LTX-2.3 container "
+                f"{os.path.basename(package_path)}."
+            )
+            return handles
+    except ImportError:
+        raise
+    except Exception as exc:
+        package_name = os.path.basename(package_path)
+        raise RuntimeError(f"SDMLX: LTX-2.3 package {package_name} could not be loaded: {exc}") from exc
     if manifest_is_qwen_package(manifest):
         try:
             from .qwen_nodes import qwen_model_from_manifest
@@ -5255,8 +5547,10 @@ def load_sdmlx_package(package_path, preload=False):
         f"CLIP-G={len(cached_clip_g)}, VAE={len(cached_vae)}"
     )
     mlx_model, mlx_clip, mlx_vae = _sdxl_runtime_handles(
-        cached_unet, cached_clip_l, cached_clip_g, cached_vae, package_path
+        PackageUNetWeights(component_entry_path(package_path, "unet", manifest["components"]["unet"]), cached_unet),
+        cached_clip_l, cached_clip_g, cached_vae, package_path
     )
+    del groups, cached_unet
     if preload:
         preload_mlx_model(mlx_model, mlx_clip, mlx_vae, fast_mode=True, compute_dtype="float16", vae_dtype="float32")
     return mlx_model, mlx_clip, mlx_vae
@@ -5533,6 +5827,13 @@ def set_memory_assist(memory_assist):
     }
     mode = mode_by_assist[memory_assist]
     MEMORY_CACHE_POLICY["mode"] = mode
+    if mode == "low_memory":
+        qwen_resident = sys.modules.get(f"{__package__}.qwen21_native.residency")
+        if qwen_resident is not None:
+            qwen_resident.clear()
+        qwen_references = sys.modules.get(f"{__package__}.qwen21_native.reference_cache")
+        if qwen_references is not None:
+            qwen_references.clear()
     MEMORY_CACHE_POLICY["reserve_gb"] = default_memory_reserve_gb() if mode != "manual" else 0
     configure_mlx_memory_limits()
     log_timing(f"SDMLX Memory Assist: {memory_assist} ({mode}).")
@@ -5592,11 +5893,116 @@ def evict_model_cache_key(key):
     return meta
 
 
+def clear_krea2_model_cache(kinds=None):
+    # Krea residency lives in krea2_native module globals, outside MODEL_CACHE.
+    # Eviction must not import an optional family into a foreign loader path.
+    # Empty Krea releases call mx.clear_cache globally, so release only state
+    # that actually exists in already loaded modules.
+    selected = {"unet", "clip", "vae"} if kinds is None else set(kinds)
+    removed = {"unet": 0, "clip": 0, "vae": 0, "other": 0}
+    freed = 0
+    loader = sys.modules.get(f"{__package__}.krea2_native.loader")
+    if loader is not None:
+        attributes = {"unet": ("_transformer", "_transformer_key"),
+                      "clip": ("_text", "_text_key"), "vae": ("_vae", "_vae_key")}
+        resident = {kind for kind, names in attributes.items() if kind in selected
+                    and any(getattr(loader, name, None) is not None for name in names)}
+        if "unet" in selected and getattr(loader, "_wrappers", None):
+            resident.add("unet")
+        if resident:
+            removed, freed = loader.clear_components(resident)
+    conditioning = sys.modules.get(f"{__package__}.krea2_nodes")
+    if "clip" in selected and conditioning is not None:
+        conditioning._CONDITIONING_CACHE.clear()
+    return removed, freed
+
+
+# Krea uses the physical Qwen Image VAE, so loading Qwen Image keeps it resident.
+KREA2_SHARED_VAE_FAMILIES = frozenset({"qwen"})
+
+
+def _loaded_handle_family(handle):
+    try:
+        family = sdmlx_runtime_family(handle)
+    except RuntimeError:
+        return "unknown"
+    if family == "unknown" and isinstance(handle, dict):
+        family = _canonical_sdmlx_family(handle.get("model_family") or handle.get("type"))
+    return family
+
+
+def release_krea2_for_family_switch(model=None, clip=None, vae=None):
+    families = {_loaded_handle_family(handle) for handle in (model, clip) if handle is not None}
+    if vae is not None:
+        vae_family = _loaded_handle_family(vae)
+        # A Qwen Image VAE handle is also a valid Krea VAE and is no family switch.
+        if vae_family not in KREA2_SHARED_VAE_FAMILIES:
+            families.add(vae_family)
+    families -= {"krea2", "unknown"}
+    if not families:
+        return None
+    kinds = {"unet", "clip"} if families <= KREA2_SHARED_VAE_FAMILIES else None
+    removed, freed = clear_krea2_model_cache(kinds)
+    if any(removed.values()):
+        release_mlx_cache_memory()
+        print(
+            f"SDMLX: Krea 2 released for {', '.join(sorted(families))} "
+            f"({bytes_to_gb(freed):.1f}GB, kept vae={kinds is not None})."
+        )
+    return removed, freed
+
+
+def release_qwen21_for_family_switch(model=None, clip=None, vae=None):
+    resident = sys.modules.get(f"{__package__}.qwen21_native.residency")
+    families = {_loaded_handle_family(handle) for handle in (model, clip, vae) if handle is not None}
+    if families - {"qwen21", "unknown"}:
+        result = resident.clear() if resident is not None else None
+        qwen_references = sys.modules.get(f"{__package__}.qwen21_native.reference_cache")
+        if qwen_references is not None:
+            qwen_references.clear()
+        return result
+    return None
+
+
+def releases_krea2_on_family_switch(*roles):
+    """Loader output slots, in order, named model/clip/vae."""
+    def decorate(method):
+        @functools.wraps(method)
+        def wrapper(*args, **kwargs):
+            result = method(*args, **kwargs)
+            if isinstance(result, tuple):
+                handles = dict(zip(roles, result))
+                release_krea2_for_family_switch(**handles)
+                release_qwen21_for_family_switch(**handles)
+            return result
+        return wrapper
+    return decorate
+
+
 def clear_sdmlx_model_cache(kinds=None):
     if kinds is not None:
         kinds = set(kinds)
     removed = {"unet": 0, "clip": 0, "vae": 0, "other": 0}
     freed = 0
+    qwen_resident = sys.modules.get(f"{__package__}.qwen21_native.residency")
+    if qwen_resident is not None:
+        qwen_removed, qwen_freed = qwen_resident.clear(kinds)
+        for kind, count in qwen_removed.items():
+            removed[kind] += count
+        freed += qwen_freed
+    qwen_references = sys.modules.get(f"{__package__}.qwen21_native.reference_cache")
+    if qwen_references is not None and (kinds is None or {'clip', 'vae'} & kinds):
+        count, size = qwen_references.clear()
+        removed['other'] += count
+        freed += size
+    prompt_session = sys.modules.get(f"{__package__}.qwen21_prompt_session")
+    if (kinds is None or "clip" in kinds) and prompt_session is not None:
+        if prompt_session.release():
+            removed["clip"] += 1
+    krea_removed, krea_freed = clear_krea2_model_cache(kinds)
+    for kind, count in krea_removed.items():
+        removed[kind] += count
+    freed += krea_freed
     for key in list(MODEL_CACHE):
         meta = MODEL_CACHE_META.get(key, {})
         kind = meta.get("kind", "other")
@@ -5719,6 +6125,12 @@ def model_cache_summary():
         ),
         f"compiled: step={len(COMPILED_STEP_DENOISERS)}, vae={len(COMPILED_VAE_DECODERS)}",
     ]
+    qwen_resident = sys.modules.get(f"{__package__}.qwen21_native.residency")
+    if qwen_resident is not None:
+        qwen_models = qwen_resident.summary()
+        if qwen_models:
+            lines.append("Qwen21 resident: " + ", ".join(
+                f"{kind}={bytes_to_gb(size):.1f}GB est" for kind, size in qwen_models.items()))
     return "\n".join(lines)
 
 
@@ -5729,7 +6141,21 @@ def tokenizer_is_usable(tokenizer):
         vocab_size = 0
     vocab_file = tokenizer.init_kwargs.get("vocab_file") if hasattr(tokenizer, "init_kwargs") else None
     merges_file = tokenizer.init_kwargs.get("merges_file") if hasattr(tokenizer, "init_kwargs") else None
-    return vocab_size > 1000 and bool(vocab_file) and bool(merges_file)
+    if vocab_size <= 1000:
+        return False
+    if vocab_file and merges_file:
+        return True
+    if not getattr(tokenizer, "init_kwargs", {}).get("tokenizer_file"):
+        return False
+    # Some Transformers versions expose only tokenizer.json. Verify that
+    # ordinary text actually produces distinct, non-special CLIP tokens.
+    try:
+        special = set(tokenizer.all_special_ids)
+        fox = tokenizer.encode("fox", add_special_tokens=False)
+        snow = tokenizer.encode("snow", add_special_tokens=False)
+        return bool(fox and snow and fox != snow and special.isdisjoint(fox + snow))
+    except (TypeError, ValueError, KeyError, AttributeError):
+        return False
 
 
 def get_tokenizer(model_id="openai/clip-vit-large-patch14", subfolder=None):
@@ -5868,6 +6294,7 @@ def get_unet_model(
     mapped_weights, lora_results = apply_loras_to_mapped_weights(mapped_weights, loras)
     unet.update(tree_unflatten(mapped_weights))
     mapped_count = len(mapped_weights)
+    del mapped_weights
     if fast_transformer:
         patched = patch_unet_transformers(unet)
         log_timing(f"SDMLX: FastTransformer2D enabled ({patched} Module).")
@@ -6051,6 +6478,10 @@ def exponential_sigmas(sigma_min, sigma_max, steps):
 
 
 def scheduler_timesteps(sampler, steps, scheduler_name):
+    if scheduler_name in ("beta", "MOSSImageScheduler"):
+        _, ts = scheduler_sigmas_and_timesteps(sampler, steps, scheduler_name)
+        times = mx.array(ts)
+        return list(zip(times[:-1], times[1:]))
     if scheduler_name == "normal":
         return sampler.timesteps(steps)
 
@@ -6088,7 +6519,12 @@ def scheduler_sigmas_and_timesteps(sampler, steps, scheduler_name):
     sigma_max = float(sigma_table[-1])
     sigma_min = float(sigma_table[1])
 
-    if scheduler_name == "simple":
+    if scheduler_name in ("beta", "MOSSImageScheduler"):
+        from types import SimpleNamespace
+        from .native_samplers.schedules import schedule
+        # MLX index zero is a terminal sentinel outside the training table.
+        sigmas = schedule(SimpleNamespace(sigmas=sigma_table[1:]), scheduler_name, steps)
+    elif scheduler_name == "simple":
         stride = len(sigma_table) / steps
         sigmas = np.array(
             [float(sigma_table[-(1 + int(index * stride))]) for index in range(steps)]
@@ -6115,7 +6551,7 @@ def scheduler_step_plan(sampler, steps, scheduler_name, sampler_name):
     timesteps = mx.array(ts[:-1], dtype=mx.float32)
     next_timesteps = mx.array(ts[1:], dtype=mx.float32)
     plan = []
-    for index in range(steps):
+    for index in range(len(sigmas) - 1):
         sigma = float(sigmas[index])
         sigma_prev = float(sigmas[index + 1])
         sigma2 = sigma * sigma
@@ -6125,7 +6561,7 @@ def scheduler_step_plan(sampler, steps, scheduler_name, sampler_name):
             dt = -sigma
             noise_scale = sigma_prev
             out_scale = 1.0 / math.sqrt(sigma_prev2 + 1.0)
-        elif sampler_name in ("euler", "heun", "dpmpp_2m"):
+        elif sampler_name in ("euler", "heun", "dpmpp_2m", "er_sde", "res_multistep"):
             scale = math.sqrt(sigma2 + 1.0)
             dt = sigma_prev - sigma
             noise_scale = 0.0
@@ -7147,6 +7583,16 @@ def decode_system_preview_bytes(latents, previewer, device, preview_mode="crop",
         return None
 
 
+def validate_sdxl_sampling_dimensions(width, height):
+    width = int(width)
+    height = int(height)
+    if width <= 0 or height <= 0 or width % 8 != 0 or height % 8 != 0:
+        raise ValueError(
+            f"SDMLX SDXL requires width and height to be divisible by 8, got {width}x{height}."
+        )
+    return width, height
+
+
 def sample_latents(
     mlx_model,
     positive,
@@ -7192,11 +7638,7 @@ def sample_latents(
     from .mlx_sd.sampler import SimpleEulerAncestralSampler, SimpleEulerSampler
 
     configure_mlx_memory_limits()
-    if width % 64 != 0 or height % 64 != 0:
-        raise ValueError(
-            f"SDMLX requires width and height to be divisible by 64, got {width}x{height}. "
-            "Use a preset size or choose Custom dimensions such as 768, 1024, or 1344."
-        )
+    width, height = validate_sdxl_sampling_dimensions(width, height)
 
     terminal_progress = bool(terminal_progress)
     start_time = time.perf_counter()
@@ -7632,10 +8074,33 @@ def sample_latents(
                 warn_if_nonfinite_mx_array("CFG noise prediction", noise_pred_local)
         return noise_pred_local
 
+    native_stepper = None
+    native_draw = None
+    native_latents = None
+    if sampler_name in ("er_sde", "res_multistep") and step_plan:
+        import comfy.model_management as native_mm
+        from comfy.model_sampling import EPS
+        from .native_samplers.host import prepare_plan, noise_sampler
+        from .native_samplers.mlx import Stepper
+
+        # SDXL stores normalized NHWC latents; the generic solver works on
+        # native unscaled x/x0. Keep scheduling, CFG, masks and UNet inputs here.
+        curve = np.array([mx_scalar_float(step[6]) for step in step_plan]
+                         + [mx_scalar_float(step_plan[-1][7])], dtype=np.float32)
+        native_stepper = Stepper(prepare_plan(sampler_name, curve, EPS()))
+        native_latents = unscaled_latents(latents, step_plan[0][6])
+        mx.eval(native_latents)
+        if sampler_name == "er_sde":
+            batch, lh, lw, channels = latents.shape
+            native_draw = noise_sampler((batch, channels, lh, lw), int(seed))
+
     old_dpmpp_denoised = None
     old_dpmpp_sigma = None
     try:
         for i, (t, next_t, step_scale, step_dt, step_noise_scale, step_out_scale, step_sigma, next_sigma) in enumerate(step_plan):
+            if native_stepper is not None:
+                native_mm.throw_exception_if_processing_interrupted()
+                latents = normalized_latents(native_latents, step_sigma)
             step_percent = i / max(progress_steps - 1, 1)
             step_has_control = control_active_by_step[i] if control_active_by_step else False
             global_step = advanced_start_index + i
@@ -7652,7 +8117,14 @@ def sample_latents(
                 warn_if_nonfinite_mx_array(f"step {global_step} noise prediction", noise_pred)
 
             denoised_latents = None
-            if mask is not None or preview or sampler_name == "dpmpp_2m":
+            if native_stepper is not None:
+                model_input_unscaled = (unscaled_latents(latents, step_sigma)
+                                        if mask is not None else native_latents)
+                scaled_prediction = noise_pred * step_sigma
+                mx.eval(scaled_prediction)
+                denoised_latents = model_input_unscaled - scaled_prediction
+                mx.eval(denoised_latents)
+            elif mask is not None or preview or sampler_name == "dpmpp_2m":
                 denoised_latents = denoised_latents_estimate(latents, noise_pred, step_scale, step_sigma)
             if mask is not None:
                 denoised_latents = denoised_latents * step_mask + initial_latents * (1.0 - step_mask)
@@ -7684,11 +8156,20 @@ def sample_latents(
                 )
                 old_dpmpp_denoised = denoised_latents
                 old_dpmpp_sigma = mx_scalar_float(step_sigma)
+            elif native_stepper is not None:
+                draw = None
+                if native_stepper.needs_noise(i):
+                    # Draw in native BCHW order before converting to MLX NHWC.
+                    draw = mx.array(native_draw(mx_scalar_float(step_sigma),
+                                                mx_scalar_float(next_sigma))).transpose(0, 2, 3, 1)
+                native_latents = native_stepper.step(
+                    i, native_latents, denoised_latents, noise=draw)
+                latents = normalized_latents(native_latents, next_sigma)
             else:
                 latents = apply_sampler_step(noise_pred, latents, step_scale, step_dt, step_noise_scale, step_out_scale)
             if nan_diagnostics:
                 warn_if_nonfinite_mx_array(f"step {global_step} output latent", latents)
-            if mask is not None:
+            if mask is not None and native_stepper is None:
                 step_mask = active_mask_for_t(next_t)
                 preserved = noise_latents_at_sigma(initial_latents, init_noise, next_sigma)
                 latents = latents * step_mask + preserved * (1.0 - step_mask)
@@ -8610,13 +9091,11 @@ class SDMLX_LoadImageAdvanced:
 
     @classmethod
     def INPUT_TYPES(s):
-        import folder_paths
+        from .image_browser import image_choices
 
-        input_dir = folder_paths.get_input_directory()
-        files = [f for f in os.listdir(input_dir) if os.path.isfile(os.path.join(input_dir, f))]
-        files = folder_paths.filter_files_content_types(files, ["image"])
+        files = image_choices()
         return {"required": {
-            "image": (sorted(files), {"image_upload": True}),
+            "image": (files, {"image_upload": True}),
             "scale_mode": (s.scale_modes, {"default": "original"}),
             "upscale_method": (s.upscale_methods, {"default": "lanczos"}),
             "mask_method": (s.upscale_methods, {"default": "nearest-exact"}),
@@ -8797,14 +9276,13 @@ class SDMLX_LoadImageAdvanced:
 class SDMLX_LoadImageScale:
     @classmethod
     def INPUT_TYPES(s):
-        import folder_paths
+        from .image_browser import image_choices
 
-        input_dir = folder_paths.get_input_directory()
-        files = [f for f in os.listdir(input_dir) if os.path.isfile(os.path.join(input_dir, f))]
-        files = folder_paths.filter_files_content_types(files, ["image"])
+        files = image_choices()
         return {"required": {
-            "image": (sorted(files), {"image_upload": True}),
+            "image": (files, {"image_upload": True}),
             "scale_to_mp": ("FLOAT", {"default": 1.00, "min": 0.01, "max": 64.0, "step": 0.01}),
+            "original_size": ("BOOLEAN", {"default": False}),
         }}
 
     RETURN_TYPES = ("IMAGE", "MASK")
@@ -8812,10 +9290,10 @@ class SDMLX_LoadImageScale:
     FUNCTION = "load_image"
     CATEGORY = "SDMLX/Image"
 
-    def load_image(self, image, scale_to_mp=1.0):
+    def load_image(self, image, scale_to_mp=1.0, original_size=False):
         image_tensor, mask_tensor, _width, _height = SDMLX_LoadImageAdvanced().load_image(
             image=image,
-            scale_mode="megapixels",
+            scale_mode="original" if original_size else "megapixels",
             upscale_method="lanczos",
             mask_method="nearest-exact",
             megapixels=scale_to_mp,
@@ -8829,10 +9307,10 @@ class SDMLX_LoadImageScale:
         return image_tensor, mask_tensor
 
     @classmethod
-    def IS_CHANGED(s, image, scale_to_mp=1.0):
+    def IS_CHANGED(s, image, scale_to_mp=1.0, original_size=False):
         return SDMLX_LoadImageAdvanced.IS_CHANGED(
             image=image,
-            scale_mode="megapixels",
+            scale_mode="original" if original_size else "megapixels",
             upscale_method="lanczos",
             mask_method="nearest-exact",
             megapixels=scale_to_mp,
@@ -8875,13 +9353,28 @@ class SDMLX_LoaderUniversal:
     def INPUT_TYPES(s):
         global SDMLX_CHECKPOINT_DISPLAY_TO_PATH
         try:
-            checkpoint_names, SDMLX_CHECKPOINT_DISPLAY_TO_PATH = sdmlx_checkpoint_display_options()
+            from .ltx2_conversion.loader import SOURCE_CONTRACT_OPTIONS
+        except Exception:
+            SOURCE_CONTRACT_OPTIONS = ("auto",)
+        from .ltx25_community import SELECTION as LTX25_COMMUNITY_SELECTION
+        from .krea2_assets import SOURCE_CONTRACTS as KREA2_SOURCE_CONTRACTS
+        SOURCE_CONTRACT_OPTIONS = (*SOURCE_CONTRACT_OPTIONS, LTX25_COMMUNITY_SELECTION, *KREA2_SOURCE_CONTRACTS)
+        families = {}
+        try:
+            checkpoint_names, SDMLX_CHECKPOINT_DISPLAY_TO_PATH = sdmlx_checkpoint_display_options(families)
         except Exception:
             checkpoint_names = [SDMLX_SELECT_CHECKPOINT]
             SDMLX_CHECKPOINT_DISPLAY_TO_PATH = {}
         return {"required": {
-            "ckpt_name": (checkpoint_names,),
+            "ckpt_name": (checkpoint_names, {"sdmlxPackageFamilies": {
+                f"{SDMLX_PACKAGE_MENU_PREFIX}/{name}": family for name, family in families.items()
+            }}),
             "memory_assist": (MEMORY_ASSIST_OPTIONS, {"default": "auto"}),
+        }, "optional": {
+            # Legacy serialized/API slot only. New nodes use automatic source
+            # identification; retain old values without exposing a manual menu.
+            "source_contract": (SOURCE_CONTRACT_OPTIONS, {"default": "auto", "hidden": True,
+                "surfaces": {"canvas": "never", "vueNode": "never", "panel": "never"}}),
         }}
 
     RETURN_TYPES = ("sdmlx_model", "mlx_clip", "mlx_vae")
@@ -8889,8 +9382,14 @@ class SDMLX_LoaderUniversal:
     FUNCTION = "load_ckpt"
     CATEGORY = "SDMLX/Loaders"
 
-    def load_ckpt(self, ckpt_name, memory_assist="auto", sdmlx_package=SDMLX_SELECT_PACKAGE):
-        import folder_paths
+    @releases_krea2_on_family_switch("model", "clip", "vae")
+    def load_ckpt(
+        self,
+        ckpt_name,
+        memory_assist="auto",
+        source_contract="auto",
+        sdmlx_package=SDMLX_SELECT_PACKAGE,
+    ):
         from comfy.utils import load_torch_file
 
         total_start = time.perf_counter()
@@ -8919,6 +9418,62 @@ class SDMLX_LoaderUniversal:
         path = sdmlx_resolve_checkpoint_path(checkpoint_path_name)
         if path is None:
             raise FileNotFoundError(f"SDMLX: checkpoint not found: {checkpoint_path_name}")
+        if path and is_diffusion_model_selection:
+            from .ltx25_source import explicit_version as ltx25_explicit_version
+            if ltx25_explicit_version(path) == "2.5.0":
+                if preload:
+                    raise ValueError("LTX-2.5 Lab uses an isolated worker; select memory_assist=auto before importing.")
+                from .ltx25_community import prepare as prepare_ltx25_community
+                import comfy.model_management as model_management
+                package = prepare_ltx25_community(
+                    path, cache_dir(), source_contract, checkpoint_cache_identity(path),
+                    check_interrupt=model_management.throw_exception_if_processing_interrupted,
+                    logger=log_timing,
+                )
+                mark_macos_package(str(package))
+                return load_sdmlx_package(str(package), preload=preload)
+            try:
+                from .ltx2_conversion import looks_like_ltx2_source
+                from .ltx2_conversion.loader import prepare_ltx2_source_package
+
+                is_ltx2_source = looks_like_ltx2_source(path)
+            except Exception as exc:
+                if str(path).lower().endswith(".gguf") and "ltx" in str(checkpoint_path_name).lower():
+                    raise RuntimeError(
+                        f"SDMLX LTX-2.3: source inspection failed: {checkpoint_path_name}. {exc}"
+                    ) from exc
+                is_ltx2_source = False
+            if is_ltx2_source:
+                try:
+                    prepared = prepare_ltx2_source_package(
+                        path,
+                        sdmlx_root=cache_dir(),
+                        source_contract_selection=source_contract,
+                        source_identity=checkpoint_cache_identity(path),
+                        logger=log_timing,
+                        mark_package=mark_macos_package,
+                    )
+                    return load_sdmlx_package(prepared["package_path"], preload=preload)
+                except Exception as exc:
+                    raise RuntimeError(
+                        f"SDMLX LTX-2.3: checkpoint could not be prepared: "
+                        f"{checkpoint_path_name}. {exc}"
+                    ) from exc
+        from .moss_assets import looks_like_checkpoint as is_moss_checkpoint, prepare_checkpoint as prepare_moss
+        if is_moss_checkpoint(path):
+            handles = prepare_moss(path, cache_dir())
+            mark_macos_package(handles[0]["model_path"])
+            return handles
+        from .krea2_assets import looks_like_checkpoint as is_krea2_checkpoint, prepare_checkpoint as prepare_krea2
+        if is_krea2_checkpoint(path):
+            handles = prepare_krea2(path, cache_dir(), source_contract)
+            mark_macos_package(handles[0]["model_path"])
+            return handles
+        from .qwen21_assets import looks_like_checkpoint as is_qwen21_checkpoint, prepare_checkpoint as prepare_qwen21
+        if path and is_qwen21_checkpoint(path):
+            handles = prepare_qwen21(path, cache_dir())
+            mark_macos_package(handles[0]["model_path"])
+            return handles
         try:
             from .flux2_nodes import (
                 flux2_model_from_checkpoint,
@@ -8980,8 +9535,10 @@ class SDMLX_LoaderUniversal:
                 raise RuntimeError(f"SDMLX FLUX.1: checkpoint could not be loaded: {checkpoint_path_name}") from exc
         if is_diffusion_model_selection:
             raise RuntimeError(
-                "SDMLX Loader Universal: this diffusion model is not yet supported by the universal MLX package path. "
-                "Supported diffusion models here: FLUX.1, FLUX.2 Klein, and Qwen."
+                "SDMLX Loader Universal: this diffusion checkpoint's architecture or weight layout "
+                "was not recognized as a supported MLX source. Supported diffusion families here: "
+                "FLUX.1, FLUX.2 Klein, Qwen, Qwen 2.1, Krea 2, MOSS Image, LTX-2.3, and LTX-2.5. "
+                "Supported weight formats vary by family."
             )
         package_path, identity = checkpoint_cache_package(path)
         try:
@@ -9026,8 +9583,10 @@ class SDMLX_LoaderUniversal:
             f"VAE={len(groups['vae'])}"
         )
         mlx_model, mlx_clip, mlx_vae = _sdxl_runtime_handles(
-            groups["unet"], groups["clip_l"], groups["clip_g"], groups["vae"], package_path
+            PackageUNetWeights(component_entry_path(package_path, "unet", components["unet"]), groups["unet"]),
+            groups["clip_l"], groups["clip_g"], groups["vae"], package_path
         )
+        del torch_sd, groups
         if preload:
             preload_mlx_model(mlx_model, mlx_clip, mlx_vae, fast_mode=True, compute_dtype="float16", vae_dtype="float32")
         return (mlx_model, mlx_clip, mlx_vae)
@@ -9036,11 +9595,12 @@ class SDMLX_LoaderUniversal:
 class SDMLX_Loader:
     @classmethod
     def INPUT_TYPES(s):
-        packages = sdmlx_package_options()
+        families = {}
+        packages = sdmlx_package_options(families)
         if not packages:
             packages = ["<no .sdmlx packages found>"]
         return {"required": {
-            "package_name": (packages,),
+            "package_name": (packages, {"sdmlxPackageFamilies": families}),
             "memory_assist": (MEMORY_ASSIST_OPTIONS, {"default": "auto"}),
         }}
 
@@ -9049,6 +9609,7 @@ class SDMLX_Loader:
     FUNCTION = "load_package"
     CATEGORY = "SDMLX/Loaders"
 
+    @releases_krea2_on_family_switch("model", "clip", "vae")
     def load_package(self, package_name, memory_assist="auto"):
         if package_name.startswith("<"):
             raise FileNotFoundError("SDMLX: No .sdmlx packages found.")
@@ -9062,6 +9623,25 @@ class SDMLX_Loader:
 
 class SDMLX_CLIPLoader:
     @classmethod
+    def VALIDATE_INPUTS(cls, text_encoder_name):
+        from .qwen21_assets import LEGACY_CLIP_NAME, DOWNLOAD_CLIP_NAME
+        if text_encoder_name in (LEGACY_CLIP_NAME, DOWNLOAD_CLIP_NAME):
+            return True
+        options, _ = sdmlx_text_encoder_display_options()
+        return True if text_encoder_name in options else f"Unknown text encoder: {text_encoder_name}"
+
+    @classmethod
+    def IS_CHANGED(cls, text_encoder_name, type="qwen_image"):
+        if type in {"qwen21_pe_t2i", "qwen21_pe_i2i"}:
+            from .qwen21_prompt import PE_MODELS, pe_clip
+            if text_encoder_name not in PE_MODELS:
+                try:
+                    return pe_clip(text_encoder_name, type)["local_model"]["identity"]
+                except (OSError, ValueError, TypeError, KeyError):
+                    return float("nan")  # Rerun to show the precise admission error.
+        return None  # Preserve normal input-keyed caching for existing routes.
+
+    @classmethod
     def INPUT_TYPES(s):
         global SDMLX_TEXT_ENCODER_DISPLAY_TO_PATH
         try:
@@ -9073,7 +9653,7 @@ class SDMLX_CLIPLoader:
             text_encoder_names = ["<no text encoder files found>"]
         return {"required": {
             "text_encoder_name": (text_encoder_names,),
-            "type": (["qwen_image", "flux2"],),
+            "type": (["qwen_image", "flux2", "ltx2", "qwen21", "krea2", "moss_image"],),
         }}
 
     RETURN_TYPES = ("mlx_clip",)
@@ -9081,12 +9661,63 @@ class SDMLX_CLIPLoader:
     FUNCTION = "load_clip"
     CATEGORY = "SDMLX/Loaders"
 
+    @releases_krea2_on_family_switch("clip")
     def load_clip(self, text_encoder_name, type="qwen_image"):
         if not text_encoder_name or str(text_encoder_name).startswith("<"):
             raise FileNotFoundError("SDMLX CLIP Loader: No text encoder selected.")
-        path, _folder_name, resolved_name = sdmlx_text_encoder_path(text_encoder_name)
 
         clip_type = str(type or "").strip().lower()
+        if clip_type in {"qwen21_pe_t2i", "qwen21_pe_i2i"}:
+            from .qwen21_prompt import pe_clip
+            return (pe_clip(text_encoder_name, clip_type),)
+        if clip_type == "qwen21":
+            from .qwen21_assets import (CLIP_NAME, DOWNLOAD_CLIP_NAME, LEGACY_CLIP_NAME,
+                find_companions, component_handles, local_encoder, download_single_encoder)
+            if text_encoder_name == CLIP_NAME:
+                source = local_encoder(cache_dir())
+                if source is None:
+                    raise FileNotFoundError("Qwen21 local encoder is missing or incomplete; choose download or install it first.")
+            elif text_encoder_name == DOWNLOAD_CLIP_NAME:
+                source = download_single_encoder()
+            elif text_encoder_name == LEGACY_CLIP_NAME:
+                source = local_encoder(cache_dir()) or find_companions(cache_dir())
+                if source is None:
+                    from .qwen21_assets import single_file_components
+                    pair = single_file_components()
+                    if not pair:
+                        raise FileNotFoundError("Qwen21 encoder missing: place qwen3vl_8b_bf16.safetensors in models/text_encoders")
+                    source = pair[0]
+            else:
+                try:
+                    source, _, _ = sdmlx_text_encoder_path(text_encoder_name)
+                except FileNotFoundError as exc:
+                    raise ValueError("Qwen Image 2.1: select a valid Qwen3-VL 8B encoder file") from exc
+                from .qwen21_native.single_file import inspect
+                source, _ = inspect(source)
+            return (component_handles(source)[0],)
+        if clip_type == "ltx2":
+            from .ltx2_text_encoder import (
+                LTX2_GEMMA_DISPLAY_NAME,
+                ensure_ltx2_gemma_text_encoder,
+                ltx2_clip_from_text_encoder,
+            )
+
+            if str(text_encoder_name) == LTX2_GEMMA_DISPLAY_NAME:
+                path = ensure_ltx2_gemma_text_encoder(cache_dir())
+            else:
+                path, _folder_name, _resolved_name = sdmlx_text_encoder_path(text_encoder_name)
+            clip = ltx2_clip_from_text_encoder(path)
+            mark_macos_package(str(path))
+            print("SDMLX CLIP Loader: LTX-2 Gemma text-encoder container loaded.")
+            return (clip,)
+
+        path, _folder_name, resolved_name = sdmlx_text_encoder_path(text_encoder_name)
+        if clip_type == "moss_image":
+            from .moss_assets import clip_handle
+            return (clip_handle(path),)
+        if clip_type == "krea2":
+            from .krea2_assets import clip_handle
+            return (clip_handle(path),)
         if clip_type == "flux2":
             from .flux2_nodes import flux2_clip_from_text_encoder, is_flux2_text_encoder_file
 
@@ -9109,7 +9740,8 @@ class SDMLX_CLIPLoader:
             return (qwen_clip_from_text_encoder(path, name=resolved_name),)
 
         raise RuntimeError(
-            f"SDMLX CLIP Loader: unsupported type={type!r}. Supported single-encoder types are qwen_image and flux2."
+            f"SDMLX CLIP Loader: unsupported type={type!r}. "
+            "Supported single-encoder types are qwen_image, flux2, ltx2, qwen21, krea2, and moss_image."
         )
 
 
@@ -9179,6 +9811,7 @@ class SDMLX_DualCLIPLoader:
     FUNCTION = "load_clip"
     CATEGORY = "SDMLX/Loaders"
 
+    @releases_krea2_on_family_switch("clip")
     def load_clip(self, clip_name1, clip_name2, type="sdxl"):
         if not clip_name1 or str(clip_name1).startswith("<") or not clip_name2 or str(clip_name2).startswith("<"):
             raise FileNotFoundError("SDMLX Dual CLIP Loader: select two text encoders.")
@@ -9245,10 +9878,17 @@ class SDMLX_VAELoader:
     FUNCTION = "load_vae"
     CATEGORY = "SDMLX/Loaders"
 
+    @releases_krea2_on_family_switch("vae")
     def load_vae(self, vae_name):
         if not vae_name or str(vae_name).startswith("<"):
             raise FileNotFoundError("SDMLX: No VAE file selected.")
         path, _folder_name, resolved_name = sdmlx_vae_path(vae_name)
+        from .qwen21_native.vae_comfy import looks_like as is_qwen21_vae, inspect as inspect_qwen21_vae
+        if is_qwen21_vae(path):
+            return (inspect_qwen21_vae(path),)
+        from .krea2_assets import looks_like_checkpoint as is_krea2_checkpoint, vae_handle as krea2_vae_handle, vae_matches as krea2_vae_matches
+        if is_krea2_checkpoint(path) and krea2_vae_matches(path):
+            return (krea2_vae_handle(path),)
         try:
             from .flux2_nodes import flux2_vae_from_file, is_flux2_vae_file
 
@@ -9275,6 +9915,10 @@ class SDMLX_VAELoader:
         except Exception as exc:
             if "qwen" in str(vae_name).lower() or "qwen" in str(path).lower():
                 raise RuntimeError(f"SDMLX Qwen VAE: could not load selected VAE: {vae_name}") from exc
+        # Diffusers Qwen VAE layout supported by Krea's existing shared mapper;
+        # earlier established Qwen/FLUX routes retain their original handles.
+        if krea2_vae_matches(path):
+            return (krea2_vae_handle(path),)
         weights = load_external_vae_weights(path, dtype=mx.float16)
         return ({"type": "sdxl", "weights": weights, "cache_key": path},)
 
@@ -9430,12 +10074,39 @@ class SDMLX_LoraLoader:
         )
         model_family = require_sdmlx_family(
             mlx_model,
-            {"sdxl", "qwen", "flux1", "flux2-klein"},
+            {"sdxl", "qwen", "flux1", "flux2-klein", "ltx2", "qwen21-lab", "qwen21", "krea2", "wan22-lab", "moss-image"},
             "SDMLX LoRA Loader",
         )
 
         strength = float(strength)
         schedule = lora_scheduler if isinstance(lora_scheduler, dict) else None
+        if model_family == "wan22-lab":
+            from .wan22_lab_bridge import append_lora
+            return (append_lora(mlx_model, resolve_lora_path_or_raise(lora_name),
+                                strength, lora_name, schedule), mlx_clip)
+        if model_family == "moss-image":
+            from .moss_nodes import append_lora
+            return (append_lora(mlx_model, resolve_lora_path_or_raise(lora_name),
+                                strength, lora_name, schedule), mlx_clip)
+        if model_family == "krea2":
+            from .krea2_nodes import append_lora
+            return (append_lora(mlx_model, resolve_lora_path_or_raise(lora_name),
+                                strength, lora_name, schedule), mlx_clip)
+        if model_family in {"qwen21-lab", "qwen21"}:
+            if schedule is not None:
+                raise ValueError("Qwen21 Lab normal LoRAs are active for all steps; LoRA Scheduler is unsupported")
+            if strength == 0.:
+                return (mlx_model, mlx_clip)
+            from .qwen21_lab_bridge import append_qwen21_lab_lora
+            if model_family == "qwen21":
+                from .qwen21_nodes import append_lora as append_qwen21_lab_lora
+            return (append_qwen21_lab_lora(mlx_model, resolve_lora_path_or_raise(lora_name),
+                                          strength, lora_name), mlx_clip)
+        if model_family == "ltx2" and schedule is not None:
+            raise ValueError(
+                "SDMLX LoRA Loader: LTX-2 does not support LoRA Scheduler; "
+                "normal adapters are fused when the transformer is loaded."
+            )
         effective_strength_model = lora_strength_for_item(strength, schedule)
         if model_family == "flux1":
             if not isinstance(mlx_model, SDMLXFluxNativeModel):
@@ -9503,6 +10174,31 @@ class SDMLX_LoraLoader:
                 f"SDMLX: Qwen LoRA stack extended: {lora_name} "
                 f"(strength={effective_strength_model:g}, mod={mod_lora_scale:g}, total={len(model_loras)})."
             )
+            return (patched_model, mlx_clip)
+
+        if model_family == "ltx2":
+            from .ltx2_contract import append_ltx2_lora
+
+            patched_model = append_ltx2_lora(mlx_model, path, effective_strength_model)
+            if patched_model is not mlx_model:
+                runtime_dmd = patched_model.get("runtime_dmd")
+                if runtime_dmd is not None:
+                    donor = resolve_ltx2_dmd_upscaler_model_dir(patched_model)
+                    patched_model = {
+                        **patched_model,
+                        "runtime_dmd": {**runtime_dmd, "upscaler_model_dir": donor},
+                    }
+                    log_timing(
+                        "SDMLX: LTX-2 transient DMD attached: "
+                        f"{lora_name} (strength={runtime_dmd['strength']:g}, targets={runtime_dmd['mapped_target_count']})."
+                    )
+                else:
+                    entry = patched_model["loras"][-1]
+                    log_timing(
+                        "SDMLX: LTX-2 LoRA stack extended: "
+                        f"{lora_name} (kind={entry['kind']}, strength={effective_strength_model:g}, "
+                        f"targets={entry['mapped_target_count']})."
+                    )
             return (patched_model, mlx_clip)
 
         if effective_strength_model == 0.0:
@@ -9581,9 +10277,56 @@ class SDMLX_MultiLoraLoader:
         mlx_clip = kwargs.get("mlx_clip")
         model_family = require_sdmlx_family(
             mlx_model,
-            {"sdxl", "qwen", "flux1", "flux2-klein"},
+            {"sdxl", "qwen", "flux1", "flux2-klein", "ltx2", "qwen21-lab", "qwen21", "krea2", "wan22-lab", "moss-image"},
             "SDMLX Multi LoRA Loader",
         )
+        if model_family == "wan22-lab":
+            from .wan22_lab_bridge import append_lora
+            patched_model = mlx_model
+            count = max(1, min(MULTI_LORA_SLOT_COUNT, int(kwargs.get("slot_count", 1))))
+            for index in range(1, count + 1):
+                name = kwargs.get(f"lora_{index}", MULTI_LORA_NONE)
+                strength = float(kwargs.get(f"strength_{index}", 1.))
+                if not kwargs.get(f"enabled_{index}", True) or name in (None, "", MULTI_LORA_NONE) or strength == 0.:
+                    continue
+                patched_model = append_lora(patched_model, resolve_lora_path_or_raise(name), strength, name)
+            return (patched_model, mlx_clip)
+        if model_family == "moss-image":
+            from .moss_nodes import append_lora
+            patched_model = mlx_model
+            count = max(1, min(MULTI_LORA_SLOT_COUNT, int(kwargs.get("slot_count", 1))))
+            for index in range(1, count + 1):
+                name = kwargs.get(f"lora_{index}", MULTI_LORA_NONE)
+                strength = float(kwargs.get(f"strength_{index}", 1.))
+                if not kwargs.get(f"enabled_{index}", True) or name in (None, "", MULTI_LORA_NONE) or strength == 0.:
+                    continue
+                patched_model = append_lora(patched_model, resolve_lora_path_or_raise(name), strength, name)
+            return (patched_model, mlx_clip)
+        if model_family == "krea2":
+            from .krea2_nodes import append_lora
+            patched_model = mlx_model
+            count = max(1, min(MULTI_LORA_SLOT_COUNT, int(kwargs.get("slot_count", 1))))
+            for index in range(1, count + 1):
+                name = kwargs.get(f"lora_{index}", MULTI_LORA_NONE)
+                strength = float(kwargs.get(f"strength_{index}", 1.))
+                if not kwargs.get(f"enabled_{index}", True) or name in (None, "", MULTI_LORA_NONE) or strength == 0.:
+                    continue
+                patched_model = append_lora(patched_model, resolve_lora_path_or_raise(name), strength, name)
+            return (patched_model, mlx_clip)
+        if model_family in {"qwen21-lab", "qwen21"}:
+            from .qwen21_lab_bridge import append_qwen21_lab_lora
+            if model_family == "qwen21":
+                from .qwen21_nodes import append_lora as append_qwen21_lab_lora
+            patched_model = mlx_model
+            count = max(1, min(MULTI_LORA_SLOT_COUNT, int(kwargs.get("slot_count", 1))))
+            for index in range(1, count + 1):
+                name = kwargs.get(f"lora_{index}", MULTI_LORA_NONE)
+                strength = float(kwargs.get(f"strength_{index}", 1.))
+                if not kwargs.get(f"enabled_{index}", True) or not name or strength == 0.:
+                    continue
+                patched_model = append_qwen21_lab_lora(
+                    patched_model, resolve_lora_path_or_raise(name), strength, name)
+            return (patched_model, mlx_clip)
         if model_family == "flux1":
             if not isinstance(mlx_model, SDMLXFluxNativeModel):
                 raise RuntimeError("SDMLX Multi LoRA Loader: invalid FLUX.1 model handle.")
@@ -9683,6 +10426,55 @@ class SDMLX_MultiLoraLoader:
                 log_timing("SDMLX: Multi LoRA Loader: no active LoRA selected.")
             return (patched_model, mlx_clip)
 
+        if model_family == "ltx2":
+            from .ltx2_contract import append_ltx2_lora
+
+            patched_model = mlx_model
+            added = []
+            slot_count = int(kwargs.get("slot_count", 1))
+            slot_count = max(1, min(MULTI_LORA_SLOT_COUNT, slot_count))
+            for index in range(1, slot_count + 1):
+                if not bool(kwargs.get(f"enabled_{index}", True)):
+                    continue
+                lora_name = kwargs.get(f"lora_{index}", MULTI_LORA_NONE)
+                if not lora_name or lora_name == MULTI_LORA_NONE:
+                    continue
+                strength_model = float(kwargs.get(f"strength_{index}", 1.0))
+                if strength_model == 0.0:
+                    continue
+                path = resolve_lora_path_or_raise(lora_name)
+                try:
+                    candidate = append_ltx2_lora(
+                        patched_model,
+                        path,
+                        strength_model,
+                    )
+                except ValueError as exc:
+                    raise ValueError(
+                        "SDMLX Multi LoRA Loader: LTX-2 LoRA "
+                        f"`{lora_name}` in slot {index}: {exc}"
+                    ) from exc
+                if candidate.get("runtime_dmd") is not None and patched_model.get("runtime_dmd") is None:
+                    raise ValueError(
+                        "SDMLX Multi LoRA Loader: LTX-2 distillation/DMD adapters "
+                        "require the SDMLX LoRA Loader (Single LoRA Loader) or "
+                        "SDMLX Speed Patch Converter."
+                    )
+                patched_model = candidate
+                entry = patched_model["loras"][-1]
+                added.append(
+                    f"#{index} {lora_name} strength={strength_model:g} "
+                    f"targets={entry['mapped_target_count']}"
+                )
+            if added:
+                log_timing(
+                    f"SDMLX: Multi LoRA LTX-2 stack extended ({len(added)} LoRAs): "
+                    + "; ".join(added)
+                )
+            else:
+                log_timing("SDMLX: Multi LoRA Loader: no active LoRA selected.")
+            return (patched_model, mlx_clip)
+
         require_sdmlx_family(mlx_model, {"sdxl"}, "SDMLX Multi LoRA Loader")
         patched_model = mlx_model
         patched_clip = mlx_clip
@@ -9741,17 +10533,22 @@ class SDMLX_MultiLoraLoader:
 class SDMLX_SpeedPatchConverter:
     @classmethod
     def INPUT_TYPES(s):
-        return {"required": {
-            "speed_lora": (supported_speed_lora_options(),),
-            "force_rebuild": ("BOOLEAN", {"default": False}),
-        }}
+        return {
+            "required": {
+                "speed_lora": (supported_speed_lora_options(),),
+                "force_rebuild": ("BOOLEAN", {"default": False}),
+            },
+            "optional": {
+                "sdmlx_model": (SDMLX_MODEL_TYPE,),
+            },
+        }
 
-    RETURN_TYPES = ("sdmlx_speed_patch", "STRING")
-    RETURN_NAMES = ("speed_patch", "message")
+    RETURN_TYPES = ("sdmlx_speed_patch", "STRING", SDMLX_MODEL_TYPE, "mlx_vae")
+    RETURN_NAMES = ("speed_patch", "message", "sdmlx_model", "mlx_vae")
     FUNCTION = "convert"
     CATEGORY = "SDMLX/Utilities"
 
-    def convert(self, speed_lora, force_rebuild=False):
+    def convert(self, speed_lora, force_rebuild=False, sdmlx_model=None):
         if not speed_lora or speed_lora == SUPPORTED_SPEED_LORA_PLACEHOLDER:
             accepted = ", ".join(sorted(SUPPORTED_SPEED_LORA_PATCHES.keys(), key=str.lower))
             raise ValueError(
@@ -9768,6 +10565,47 @@ class SDMLX_SpeedPatchConverter:
             )
 
         path = resolve_lora_path_or_raise(speed_lora)
+        if patch_info.get("operation") == "ltx2_dmd_merge":
+            if sdmlx_model is None:
+                raise ValueError(
+                    "SDMLX Speed Patch Converter: connect the explicit LTX-2.3 Dev model "
+                    "from SDMLX Loader Universal before building a merged_distilled container."
+                )
+            require_sdmlx_family(
+                sdmlx_model,
+                {"ltx2"},
+                "SDMLX Speed Patch Converter LTX-2.3 DMD merge",
+            )
+            runtime_dmd = sdmlx_model.get("runtime_dmd") if isinstance(sdmlx_model, dict) else None
+            donor = runtime_dmd.get("upscaler_model_dir") if isinstance(runtime_dmd, dict) else None
+            if not donor:
+                donor = resolve_ltx2_dmd_upscaler_model_dir(sdmlx_model)
+            from .ltx2_conversion.dmd import prepare_ltx2_dmd_package
+
+            result = prepare_ltx2_dmd_package(
+                sdmlx_model,
+                lora_path=path,
+                sdmlx_root=cache_dir(),
+                donor_model_dir=donor,
+                force_rebuild=bool(force_rebuild),
+                logger=log_timing,
+                mark_package=mark_macos_package,
+            )
+            converted_model, _clip, converted_vae = load_sdmlx_package(result["package_path"])
+            action = (
+                "repaired"
+                if result.get("repaired")
+                else "built"
+                if result["built"]
+                else "already exists"
+            )
+            message = (
+                f"LTX-2.3 merged_distilled container {action}: "
+                f"{result['mapped_target_count']} targets, {result['package_path']}"
+            )
+            print(f"SDMLX: Speed Patch Converter: {message}")
+            return (SPEED_PATCH_NONE, message, converted_model, converted_vae)
+
         result = build_speed_patch_from_lora(path, patch_info, bool(force_rebuild))
         action = "built" if result["built"] else "already exists"
         message = (
@@ -9775,7 +10613,7 @@ class SDMLX_SpeedPatchConverter:
             f"{result['path']}"
         )
         print(f"SDMLX: Speed Patch Converter: {message}")
-        return (result["label"], message)
+        return (result["label"], message, sdmlx_model, None)
 
 
 class SDMLX_SpectrumBoost:
@@ -10378,6 +11216,15 @@ class SDMLX_CLIPTextEncode:
     CATEGORY = "SDMLX/Conditioning"
 
     def encode(self, mlx_clip, text):
+        if isinstance(mlx_clip, dict) and mlx_clip.get("type") == "moss-image":
+            from .moss_nodes import text_conditioning
+            return (text_conditioning(mlx_clip, text),)
+        if isinstance(mlx_clip, dict) and mlx_clip.get("type") == "krea2":
+            from .krea2_nodes import text_conditioning
+            return (text_conditioning(mlx_clip, text),)
+        if isinstance(mlx_clip, dict) and mlx_clip.get("type") == "qwen21":
+            from .qwen21_nodes import text_conditioning
+            return (text_conditioning(mlx_clip, text),)
         if isinstance(mlx_clip, dict) and mlx_clip.get("type") == "flux1":
             clip = mlx_clip.get("clip")
             if clip is None:
@@ -10411,6 +11258,13 @@ class SDMLX_CLIPTextEncode:
             except Exception as exc:
                 raise RuntimeError(f"SDMLX FLUX.2 Klein: conditioning runtime could not be loaded: {exc}") from exc
             return (flux2_conditioning_from_text(text, mlx_clip),)
+
+        if isinstance(mlx_clip, dict) and mlx_clip.get("type") == "ltx2":
+            try:
+                from .ltx2_text_encoder import ltx2_conditioning_from_text
+            except Exception as exc:
+                raise RuntimeError(f"SDMLX LTX-2: conditioning runtime could not be loaded: {exc}") from exc
+            return (ltx2_conditioning_from_text(text, mlx_clip),)
 
         if isinstance(mlx_clip, dict) and mlx_clip.get("type") == "qwen-image-edit":
             try:
@@ -10460,6 +11314,54 @@ class SDMLX_CLIPTextEncode:
         return (conditioning,)
 
 
+class SDMLX_LTX2Conditioning:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "required": {
+                "positive": ("mlx_conditioning",),
+                "width": ("INT", {"default": 704, "min": 64, "max": 4096, "step": 32}),
+                "height": ("INT", {"default": 448, "min": 64, "max": 4096, "step": 32}),
+                "frames": ("INT", {"default": 49, "min": 1, "max": 1025, "step": 8}),
+                "frame_rate": ("FLOAT", {"default": 24.0, "min": 1.0, "max": 120.0, "step": 1.0}),
+                "image_strength": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.05}),
+            },
+            "optional": {
+                "negative": ("mlx_conditioning",),
+                "image": ("IMAGE",),
+            },
+        }
+
+    RETURN_TYPES = ("mlx_conditioning", "mlx_conditioning", "mlx_latent")
+    RETURN_NAMES = ("positive", "negative", "latent")
+    FUNCTION = "configure"
+    CATEGORY = "SDMLX/Conditioning"
+
+    def configure(
+        self,
+        positive,
+        width: int,
+        height: int,
+        frames: int,
+        frame_rate: float,
+        image_strength: float,
+        negative=None,
+        image=None,
+    ):
+        from .ltx2_contract import build_ltx2_video_conditioning
+
+        return build_ltx2_video_conditioning(
+            positive,
+            negative,
+            width,
+            height,
+            frames,
+            frame_rate,
+            image_strength,
+            image=image,
+        )
+
+
 def sdmlx_zero_like(value):
     if value is None:
         return None
@@ -10481,6 +11383,9 @@ def sdmlx_zero_like(value):
 def sdmlx_zero_conditioning_entry(entry):
     if isinstance(entry, dict):
         zeroed = dict(entry)
+        if zeroed.get("model_family") == "moss-image":
+            zeroed["zero_out"] = True
+            return zeroed
         if zeroed.get("type") == "flux1" and "conditioning" in zeroed:
             inner = zeroed.get("conditioning")
             if isinstance(inner, list):
@@ -10878,9 +11783,9 @@ class SDMLX_InpaintDetailer:
             "steps": ("INT", {"default": 12, "min": 1, "max": 100}),
             "cfg": ("FLOAT", {"default": 7.0}),
             "sampler_name": (SAMPLERS, {"default": "euler"}),
-            "scheduler": (SCHEDULERS, {"default": "simple"}),
+            "scheduler": (SCHEDULERS + ["MOSSImageScheduler"], {"default": "simple"}),
             "force_no_cfg": ("BOOLEAN", {"default": False}),
-            "speed_patch": (speed_patch_options(), {"default": SPEED_PATCH_NONE}),
+            "speed_patch": speed_patch_widget(),
             "patch_strength": ("FLOAT", {"default": 1.0, "min": -4.0, "max": 4.0, "step": 0.05}),
             "spectrum_acceleration": (["off", "fast", "standard"], {"default": "off"}),
             "max_megapixels": ("FLOAT", {"default": 4.5, "min": 1.0, "max": 16.0, "step": 0.5}),
@@ -10888,6 +11793,7 @@ class SDMLX_InpaintDetailer:
         }, "optional": {
             "speed_patch_input": ("sdmlx_speed_patch",),
             "spectrum_acceleration_advanced": ("sdmlx_spectrum_acceleration",),
+            "qwen_setup": ("sdmlx_qwen21_inpaint",),
         }, "hidden": {
             "unique_id": "UNIQUE_ID",
             "prompt": "PROMPT",
@@ -10930,18 +11836,40 @@ class SDMLX_InpaintDetailer:
         spectrum_acceleration_advanced=None,
         unique_id=None,
         prompt=None,
+        qwen_setup=None,
     ):
         global TIMING_LOGS_ENABLED
         TIMING_LOGS_ENABLED = SDMLX_VERBOSE_LOGS
-        require_sdmlx_runtime_pairing(
+        family = require_sdmlx_runtime_pairing(
             "SDMLX Inpaint Detailer",
             mlx_model,
-            allowed={"sdxl"},
+            allowed={"sdxl", "qwen21", "moss-image"},
             vae=mlx_vae,
             positive=positive,
             negative=negative,
         )
-        configure_mlx_memory_limits()
+        if family == "qwen21":
+            if qwen_setup is not None and (not isinstance(qwen_setup, dict) or qwen_setup.get("family") != "qwen21"):
+                raise ValueError("SDMLX Inpaint Detailer: invalid Qwen 2.1 inpaint setup")
+            qwen_realign = bool(qwen_setup.get("realign", True)) if qwen_setup is not None else True
+            from .qwen21_nodes import detail_inpaint
+            return (detail_inpaint(
+                mlx_model, mlx_vae, positive, negative, image, mask,
+                crop, guide_size, guide_size_for, max_size, resize_method,
+                soft_mask, soft_mask_strength, crop_blend, denoise, seed,
+                steps, cfg, sampler_name, scheduler, force_no_cfg, speed_patch,
+                patch_strength, spectrum_acceleration, max_megapixels, preview,
+                speed_patch_input=speed_patch_input,
+                spectrum_acceleration_advanced=spectrum_acceleration_advanced,
+                unique_id=unique_id, prompt=prompt, qwen_realign=qwen_realign, qwen_setup=qwen_setup,
+            ),)
+        if qwen_setup is not None:
+            raise ValueError("SDMLX Inpaint Detailer: qwen_setup is only available for Qwen 2.1.")
+        if family == "moss-image":
+            if spectrum_acceleration_advanced is not None:
+                raise ValueError("MOSS has no Spectrum Advanced contract")
+        else:
+            configure_mlx_memory_limits()
         start_time = time.perf_counter()
         fast_mode = True
         compute_dtype = "float16"
@@ -10966,7 +11894,14 @@ class SDMLX_InpaintDetailer:
             return (torch.clamp(image_t, 0.0, 1.0),)
 
         crop_aspect = 0.0
-        mask_bbox = mask_bounds(mask_chw[0, 0])
+        if family == "moss-image":
+            if float(denoise) == 0:
+                return (image_t,)
+            if mask_chw.shape[0] not in (1, image_t.shape[0]):
+                raise ValueError("MOSS Detailer needs one mask or a mask per image")
+            mask_bbox = mask_bounds(mask_chw)
+        else:
+            mask_bbox = mask_bounds(mask_chw[0, 0])
         raw_crop_bbox = crop_bbox_by_factor(mask_bbox, width, height, crop, crop_aspect)
         x0, y0, x1, y1 = align_bbox_size_to_multiple(raw_crop_bbox, width, height, 8)
         crop_image = image_t[:, y0:y1, x0:x1, :]
@@ -10989,8 +11924,9 @@ class SDMLX_InpaintDetailer:
         render_h = round_up_to_multiple(render_h, 8)
         effective_scale_x = float(render_w) / max(float(crop_w), 1.0)
         effective_scale_y = float(render_h) / max(float(crop_h), 1.0)
-        work_w = round_up(max(64, render_w), 64)
-        work_h = round_up(max(64, render_h), 64)
+        grid = 16 if family == "moss-image" else 64
+        work_w = round_up(max(grid, render_w), grid)
+        work_h = round_up(max(grid, render_h), grid)
         limit = int(max(1.0, float(max_megapixels)) * 1_000_000)
         work_pixels = work_w * work_h
         if work_pixels > limit:
@@ -11001,6 +11937,19 @@ class SDMLX_InpaintDetailer:
             )
 
         soft_mask_amount = int(soft_mask)
+        if family == "moss-image":
+            from .moss_nodes import detail_crop
+            rendered = detail_crop(
+                mlx_model, mlx_vae, positive, negative, crop_image, crop_mask,
+                render_w, render_h, work_w, work_h, resize_method,
+                soft_mask_amount, soft_mask_strength, denoise, seed, steps, cfg,
+                sampler_name, scheduler, force_no_cfg, effective_patch,
+                spectrum_acceleration, preview, patch_strength=patch_strength,
+            )
+            output, _ = composite_inpaint_detailer_crop(
+                image_t, rendered, crop_mask, (x0, y0, x1, y1), crop_blend)
+            return (output,)
+
         prep_cache_key = inpaint_detailer_prep_cache_key(
             mlx_vae,
             image_t,
@@ -11301,11 +12250,12 @@ class SDMLX_HiresFix:
             "steps": ("INT", {"default": 20, "min": 1, "max": 100}),
             "cfg": ("FLOAT", {"default": 7.0}),
             "sampler_name": (SAMPLERS, {"default": "euler"}),
-            "scheduler": (SCHEDULERS, {"default": "simple"}),
+            "scheduler": (SCHEDULERS + ["MOSSImageScheduler"], {"default": "simple"}),
             "force_no_cfg": ("BOOLEAN", {"default": False}),
-            "speed_patch": (speed_patch_options(), {"default": SPEED_PATCH_NONE}),
+            "speed_patch": speed_patch_widget(),
             "patch_strength": ("FLOAT", {"default": 1.0, "min": -4.0, "max": 4.0, "step": 0.05}),
-            "spectrum_acceleration": (["off", "fast", "standard"], {"default": "fast"}),
+            "spectrum_acceleration": (["off", "fast", "standard", "auto"], {"default": "auto",
+                "tooltip": "Auto uses fast for SDXL and off for MOSS."}),
             "decode_mode": (VAE_DECODE_MODES, {"default": "auto"}),
             "decode_tile_size": ("INT", {"default": 1024, "min": 512, "max": 2048, "step": 64}),
             "decode_overlap": ("INT", {"default": 128, "min": 0, "max": 512, "step": 64}),
@@ -11351,15 +12301,14 @@ class SDMLX_HiresFix:
     ):
         global TIMING_LOGS_ENABLED
         TIMING_LOGS_ENABLED = SDMLX_VERBOSE_LOGS
-        require_sdmlx_runtime_pairing(
+        family = require_sdmlx_runtime_pairing(
             "SDMLX Hires Fix",
             mlx_model,
-            allowed={"sdxl"},
+            allowed={"sdxl", "moss-image"},
             vae=mlx_vae,
             positive=positive,
             negative=negative,
         )
-        configure_mlx_memory_limits()
         start_time = time.perf_counter()
         fast_mode = True
         compute_dtype = "float16"
@@ -11370,9 +12319,23 @@ class SDMLX_HiresFix:
             scale_factor,
             custom_width,
             custom_height,
-            multiple_of=64,
+            multiple_of=16 if family == "moss-image" else 64,
             custom_size=custom_size,
         )
+        if family == "moss-image":
+            from .moss_nodes import hires_fix
+            if spectrum_acceleration not in ("auto", "off", False, None) or spectrum_acceleration_advanced is not None:
+                raise ValueError("MOSS Hires Fix supports Spectrum auto or off.")
+            return hires_fix(mlx_model, mlx_vae, positive, negative, image, target_width, target_height,
+                resize_method, seed, steps, cfg, sampler_name, scheduler, denoise, force_no_cfg,
+                effective_patch, patch_strength, preview,
+                tile_size=decode_tile_size if should_use_tiled_decode(decode_mode, target_width, target_height) else None,
+                overlap=decode_overlap)
+        if scheduler == "MOSSImageScheduler":
+            raise ValueError("MOSSImageScheduler requires a MOSS model.")
+        if spectrum_acceleration == "auto":
+            spectrum_acceleration = "fast"
+        configure_mlx_memory_limits()
         validate_hires_target_size(target_width, target_height)
         source_height = int(image.shape[1])
         source_width = int(image.shape[2])
@@ -11536,7 +12499,7 @@ class SDMLX_TiledUpscale:
                 "sampler_name": (SAMPLERS, {"default": "euler"}),
                 "scheduler": (SCHEDULERS, {"default": "simple"}),
                 "force_no_cfg": ("BOOLEAN", {"default": False}),
-                "speed_patch": (speed_patch_options(), {"default": SPEED_PATCH_NONE}),
+                "speed_patch": speed_patch_widget(),
                 "patch_strength": ("FLOAT", {"default": 1.0, "min": -4.0, "max": 4.0, "step": 0.05}),
                 "max_megapixels": ("FLOAT", {"default": 24.0, "min": 1.0, "max": 32.0, "step": 0.5}),
                 "preview": ("BOOLEAN", {"default": False}),
@@ -11767,16 +12730,17 @@ class SDMLX_KSampler:
             "steps": ("INT", {"default": 25, "min": 1, "max": 100}),
             "cfg": ("FLOAT", {"default": 7.0}),
             "sampler_name": (SAMPLERS, {"default": "euler"}),
-            "scheduler": (SCHEDULERS, {"default": "simple"}),
+            "scheduler": (SCHEDULERS + ["MOSSImageScheduler"], {"default": "simple"}),
             "force_no_cfg": ("BOOLEAN", {"default": False}),
             "denoise": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01}),
-            "speed_patch": (speed_patch_options(), {"default": SPEED_PATCH_NONE}),
+            "speed_patch": speed_patch_widget(),
             "patch_strength": ("FLOAT", {"default": 1.0, "min": -4.0, "max": 4.0, "step": 0.05}),
             "spectrum_acceleration": (["off", "fast", "standard"], {"default": "off"}),
             "preview": ("BOOLEAN", {"default": False}),
         }, "optional": {
             "speed_patch_input": ("sdmlx_speed_patch",),
             "spectrum_acceleration_advanced": ("sdmlx_spectrum_acceleration",),
+            "sigmas": ("SIGMAS", {"tooltip": "Optional Qwen 2.1 sigma curve from ManualSigmas; intervals determine steps."}),
         }, "hidden": {
             "unique_id": "UNIQUE_ID",
             "prompt": "PROMPT",
@@ -11809,6 +12773,7 @@ class SDMLX_KSampler:
         spectrum_acceleration_advanced=None,
         unique_id=None,
         prompt=None,
+        sigmas=None,
     ):
         mlx_model = sdmlx_model
         global TIMING_LOGS_ENABLED
@@ -11816,11 +12781,44 @@ class SDMLX_KSampler:
         require_sdmlx_runtime_pairing(
             "SDMLX KSampler",
             mlx_model,
-            allowed={"sdxl", "qwen"},
+            allowed={"sdxl", "qwen", "qwen21", "krea2", "moss-image"},
             vae=mlx_vae,
             positive=positive,
             negative=negative,
         )
+        if sigmas is not None and sdmlx_runtime_family(mlx_model) != "qwen21":
+            raise ValueError("SDMLX KSampler: external sigmas are currently supported only for Qwen 2.1")
+        if sdmlx_runtime_family(mlx_model) == "moss-image":
+            from .moss_nodes import sample as sample_moss
+            if spectrum_acceleration_advanced is not None:
+                raise ValueError("MOSS has no Spectrum Advanced contract")
+            result = sample_moss(mlx_model, mlx_vae, positive, negative, latent_image,
+                seed, steps, cfg, sampler_name, scheduler, denoise, force_no_cfg,
+                decode=output_is_connected(prompt, unique_id, 0),
+                speed_patch=speed_patch_override(speed_patch, speed_patch_input),
+                patch_strength=patch_strength,
+                spectrum=spectrum_acceleration, preview=preview)
+            return sampler_outputs(result, positive)
+        if sdmlx_runtime_family(mlx_model) == "krea2":
+            from .krea2_nodes import sample as sample_krea2
+            if spectrum_acceleration_advanced is not None:
+                raise ValueError("Krea has no validated Spectrum Advanced contract")
+            result = sample_krea2(mlx_model, mlx_vae, positive, negative, latent_image,
+                seed, steps, cfg, sampler_name, scheduler, denoise, force_no_cfg,
+                decode=output_is_connected(prompt, unique_id, 0),
+                speed_patch=speed_patch_override(speed_patch, speed_patch_input),
+                spectrum=spectrum_acceleration)
+            return sampler_outputs(result, positive)
+        if sdmlx_runtime_family(mlx_model) == "qwen21":
+            from .qwen21_nodes import sample as sample_qwen21
+            if (spectrum_acceleration not in ("off", False)
+                    or spectrum_acceleration_advanced is not None):
+                raise ValueError("Qwen21 Suite: Spectrum is unsupported")
+            result = sample_qwen21(mlx_model, mlx_vae, positive, negative, latent_image,
+                seed, steps, cfg, sampler_name, scheduler, denoise, force_no_cfg,
+                speed_patch=speed_patch_override(speed_patch, speed_patch_input),
+                patch_strength=patch_strength, preview=preview, sigmas=sigmas)
+            return sampler_outputs(result, positive)
         fast_mode = True
         compute_dtype = "float16"
         latents = get_mlx_array(latent_image["samples"])
@@ -11862,8 +12860,9 @@ class SDMLX_KSampler:
                 effective_patch,
                 patch_strength,
                 latent_metadata=latent_image,
+                sampler_name=sampler_name,
             )
-            return (image, qwen_latent)
+            return sampler_outputs((image, qwen_latent), positive)
         if is_qwen_speed_patch_selection(effective_patch):
             log_timing("SDMLX: acceleration-patch: off (not applicable)")
             effective_patch = SPEED_PATCH_NONE
@@ -11970,7 +12969,7 @@ class SDMLX_KSampler:
         out = {"samples": samples}
         copy_sdmlx_latent_metadata(latent_image, out)
         image = decode_mlx_latent_to_image(out, mlx_vae) if output_is_connected(prompt, unique_id, 0) else None
-        return (image, out)
+        return sampler_outputs((image, out), positive)
 
 
 class SDMLX_KSamplerAdvanced:
@@ -11991,7 +12990,7 @@ class SDMLX_KSamplerAdvanced:
             "force_no_cfg": ("BOOLEAN", {"default": False}),
             "start_at_step": ("INT", {"default": 0, "min": 0, "max": 10000}),
             "end_at_step": ("INT", {"default": 10000, "min": 0, "max": 10000}),
-            "speed_patch": (speed_patch_options(), {"default": SPEED_PATCH_NONE}),
+            "speed_patch": speed_patch_widget(),
             "patch_strength": ("FLOAT", {"default": 1.0, "min": -4.0, "max": 4.0, "step": 0.05}),
             "spectrum_acceleration": (["off", "fast", "standard"], {"default": "off"}),
             "return_with_leftover_noise": (["disable", "enable"], {"default": "disable"}),
@@ -12041,11 +13040,23 @@ class SDMLX_KSamplerAdvanced:
         require_sdmlx_runtime_pairing(
             "SDMLX KSampler Advanced",
             mlx_model,
-            allowed={"sdxl", "qwen"},
+            allowed={"sdxl", "qwen", "krea2"},
             vae=mlx_vae,
             positive=positive,
             negative=negative,
         )
+        if sdmlx_runtime_family(mlx_model) == "krea2":
+            from .krea2_nodes import sample as sample_krea2
+            if spectrum_acceleration_advanced is not None:
+                raise ValueError("Krea has no validated Spectrum Advanced contract")
+            result = sample_krea2(mlx_model, mlx_vae, positive, negative, latent_image,
+                noise_seed, steps, cfg, sampler_name, scheduler, 1., force_no_cfg,
+                add_noise=add_noise, start_at_step=start_at_step, end_at_step=end_at_step,
+                return_with_leftover_noise=return_with_leftover_noise == "enable",
+                decode=output_is_connected(prompt, unique_id, 0),
+                speed_patch=speed_patch_override(speed_patch, speed_patch_input),
+                spectrum=spectrum_acceleration)
+            return sampler_outputs(result, positive)
         fast_mode = True
         compute_dtype = "float16"
         latents = get_mlx_array(latent_image["samples"])
@@ -12087,8 +13098,9 @@ class SDMLX_KSamplerAdvanced:
                 effective_patch,
                 patch_strength,
                 latent_metadata=latent_image,
+                sampler_name=sampler_name,
             )
-            return (image, qwen_latent)
+            return sampler_outputs((image, qwen_latent), positive)
         if is_qwen_speed_patch_selection(effective_patch):
             log_timing("SDMLX: acceleration-patch: off (not applicable)")
             effective_patch = SPEED_PATCH_NONE
@@ -12205,7 +13217,7 @@ class SDMLX_KSamplerAdvanced:
         out = {"samples": samples}
         copy_sdmlx_latent_metadata(latent_image, out)
         image = decode_mlx_latent_to_image(out, mlx_vae) if output_is_connected(prompt, unique_id, 0) else None
-        return (image, out)
+        return sampler_outputs((image, out), positive)
 
 
 def output_is_connected(prompt, unique_id, output_index):
@@ -12229,6 +13241,17 @@ def output_is_connected(prompt, unique_id, output_index):
 
 
 def decode_mlx_latent_to_image(mlx_latent, mlx_vae):
+    if (isinstance(mlx_vae, dict) and mlx_vae.get("type") == "moss-image") or (isinstance(mlx_latent, dict) and mlx_latent.get("model_family") == "moss-image"):
+        from .moss_nodes import vae_execute
+        return vae_execute(mlx_vae, mlx_latent)
+    if (isinstance(mlx_vae, dict) and mlx_vae.get("type") == "krea2") or (isinstance(mlx_latent, dict) and mlx_latent.get("model_family") == "krea2"):
+        from .krea2_nodes import vae_execute
+        return vae_execute(mlx_vae, mlx_latent)
+    if isinstance(mlx_vae, dict) and mlx_vae.get("type") == "qwen21":
+        from .qwen21_nodes import vae_execute
+        return vae_execute(mlx_vae, mlx_latent)
+    if isinstance(mlx_latent, dict) and mlx_latent.get("model_family") == "qwen21":
+        raise ValueError("Qwen21 latent requires a Qwen21 VAE")
     if (
         isinstance(mlx_latent, dict)
         and mlx_latent.get("type") == "flux2-klein"
@@ -12283,7 +13306,8 @@ class SDMLX_VAEDecode:
     CATEGORY = "SDMLX/Latent"
 
     def decode(self, mlx_latent, mlx_vae):
-        return (decode_mlx_latent_to_image(mlx_latent, mlx_vae),)
+        image = decode_mlx_latent_to_image(mlx_latent, mlx_vae)
+        return (image_with_prompt(image, mlx_latent.get(POSITIVE_PROMPT_KEY)),)
 
 
 class SDMLX_VAEEncode:
@@ -12297,6 +13321,15 @@ class SDMLX_VAEEncode:
     CATEGORY = "SDMLX/Latent"
 
     def encode(self, image, mlx_vae):
+        if isinstance(mlx_vae, dict) and mlx_vae.get("type") == "moss-image":
+            from .moss_nodes import vae_execute
+            return (vae_execute(mlx_vae, image, encode=True),)
+        if isinstance(mlx_vae, dict) and mlx_vae.get("type") == "krea2":
+            from .krea2_nodes import vae_execute
+            return (vae_execute(mlx_vae, image, encode=True),)
+        if isinstance(mlx_vae, dict) and mlx_vae.get("type") == "qwen21":
+            from .qwen21_nodes import vae_execute
+            return (vae_execute(mlx_vae, image, encode=True),)
         if isinstance(mlx_vae, dict) and mlx_vae.get("type") == "flux2-klein":
             from .flux2_nodes import encode_flux2_image_with_vae
 
@@ -12384,6 +13417,28 @@ class SDMLX_PromptSlotSwitcher:
         return (prompts[index],)
 
 
+class SDMLX_LoadPrompt:
+    """Workflow-local prompt bank; the frontend shows only the selected editor."""
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "prompt": ([str(i) for i in range(1, 11)], {"default": "1", "socketless": True}),
+            **{f"prompt_{i}": ("STRING", {"multiline": True, "default": "", "socketless": True})
+               for i in range(1, 11)},
+        }}
+
+    RETURN_TYPES = ("STRING",)
+    RETURN_NAMES = ("prompt",)
+    FUNCTION = "load_prompt"
+    CATEGORY = "SDMLX/Utilities"
+
+    def load_prompt(self, prompt, **prompts):
+        if str(prompt) not in [str(i) for i in range(1, 11)]:
+            raise ValueError("Choose prompt 1 to 10.")
+        return (prompts[f"prompt_{prompt}"],)
+
+
 class SDMLX_NumberPicker:
     @classmethod
     def INPUT_TYPES(s):
@@ -12447,6 +13502,7 @@ NODE_CLASS_MAPPINGS = {
     "SDMLX_DualCLIPLoader": SDMLX_DualCLIPLoader,
     "SDMLX_VAELoader": SDMLX_VAELoader,
     "SDMLX_CLIPTextEncode": SDMLX_CLIPTextEncode,
+    "SDMLX_LTX2Conditioning": SDMLX_LTX2Conditioning,
     "SDMLX_ConditioningZeroOut": SDMLX_ConditioningZeroOut,
     "SDMLX_FluxGuidance": SDMLX_FluxGuidance,
     "SDMLX_LoraLoader": SDMLX_LoraLoader,
@@ -12468,6 +13524,7 @@ NODE_CLASS_MAPPINGS = {
     "SDMLX_VAEDecode": SDMLX_VAEDecode,
     "SDMLX_VAEEncode": SDMLX_VAEEncode,
     "SDMLX_PromptSlotSwitcher": SDMLX_PromptSlotSwitcher,
+    "SDMLX_LoadPrompt": SDMLX_LoadPrompt,
     "SDMLX_ControlNetUnionLoader": SDMLX_ControlNetUnionLoader,
     "SDMLX_ApplyControlNet": SDMLX_ApplyControlNet,
     "SDMLX_InpaintConditioning": SDMLX_InpaintConditioning,
@@ -12487,6 +13544,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "SDMLX_DualCLIPLoader": "🍏 SDMLX Dual CLIP Loader",
     "SDMLX_VAELoader": "🍏 SDMLX VAE Loader",
     "SDMLX_CLIPTextEncode": "🍏 SDMLX CLIP Text Encode",
+    "SDMLX_LTX2Conditioning": "🍏 SDMLX LTX-2 Conditioning",
     "SDMLX_ConditioningZeroOut": "🍏 SDMLX Conditioning Zero Out",
     "SDMLX_FluxGuidance": "🍏 SDMLX FLUX Guidance",
     "SDMLX_LoraLoader": "🍏 SDMLX LoRA Loader",
@@ -12508,6 +13566,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "SDMLX_VAEDecode": "🍏 SDMLX VAE Decode",
     "SDMLX_VAEEncode": "🍏 SDMLX VAE Encode",
     "SDMLX_PromptSlotSwitcher": "🍏 SDMLX Prompt Switcher",
+    "SDMLX_LoadPrompt": "🍏 SDMLX Load Prompt",
     "SDMLX_ControlNetUnionLoader": "🍏 SDMLX ControlNet Union ProMax Loader",
     "SDMLX_ApplyControlNet": "🍏 SDMLX Apply ControlNet",
     "SDMLX_InpaintConditioning": "🍏 SDMLX Inpaint Conditioning",
@@ -12516,3 +13575,16 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "SDMLX_TiledUpscale": "🍏 SDMLX Tiled Upscale",
     "SDMLX_NumberPicker": "🍏 SDMLX Number Picker",
 }
+
+
+from .moss_anypaint_nodes import MOSSAnyPaintPrepare, MOSSAnyPaintEncode, MOSSAnyPaintModelPatch
+
+for _node in (MOSSAnyPaintPrepare, MOSSAnyPaintEncode, MOSSAnyPaintModelPatch):
+    _key = 'SDMLX_' + _node.__name__
+    NODE_CLASS_MAPPINGS[_key] = _node
+    NODE_DISPLAY_NAME_MAPPINGS[_key] = '🍏 SDMLX MOSS AnyPaint ' + _node.__name__.removeprefix('MOSSAnyPaint').replace('ModelPatch', 'Model Patch')
+
+from .moss_nodes import MOSSRegionalLoraLoader
+
+NODE_CLASS_MAPPINGS['SDMLX_MOSSRegionalLoraLoader'] = MOSSRegionalLoraLoader
+NODE_DISPLAY_NAME_MAPPINGS['SDMLX_MOSSRegionalLoraLoader'] = '🍏 SDMLX MOSS Regional LoRA Loader'

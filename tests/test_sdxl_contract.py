@@ -1,14 +1,19 @@
 import json
+import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
+import mlx.core as mx
+import numpy as np
 import torch
 from PIL import Image
 from safetensors.torch import save_file
 
 from .. import nodes
+from ..mlx_sd.unet import upsample_nearest
 
 
 def _pair(prefix, rank=2, in_dim=4, out_dim=4, layout="down_up"):
@@ -129,6 +134,33 @@ class SDXLPackageAndFamilyTests(unittest.TestCase):
                 nodes._backfill_sdxl_manifest_family(str(package), manifest)
 
 
+class SDXLSamplingGeometryTests(unittest.TestCase):
+    def test_accepts_comfy_eight_pixel_grid(self):
+        self.assertEqual(nodes.validate_sdxl_sampling_dimensions(832, 1248), (832, 1248))
+        self.assertEqual(nodes.validate_sdxl_sampling_dimensions(896, 1248), (896, 1248))
+
+    def test_rejects_dimensions_outside_latent_grid(self):
+        with self.assertRaisesRegex(ValueError, "divisible by 8"):
+            nodes.validate_sdxl_sampling_dimensions(830, 1248)
+
+    def test_dynamic_upsample_matches_reference_nearest_geometry(self):
+        source = mx.arange(20, dtype=mx.float32).reshape(1, 20, 1, 1)
+        resized = upsample_nearest(source, output_size=(39, 1))
+        mx.eval(resized)
+        self.assertEqual(tuple(resized.shape), (1, 39, 1, 1))
+        self.assertEqual(
+            np.asarray(resized).reshape(-1).astype(np.int32).tolist(),
+            [value for value in range(19) for _ in range(2)] + [19],
+        )
+
+    def test_multiple_64_path_remains_bit_identical(self):
+        source = mx.arange(40, dtype=mx.float32).reshape(1, 5, 8, 1)
+        legacy = upsample_nearest(source)
+        dynamic = upsample_nearest(source, output_size=(10, 16))
+        mx.eval(legacy, dynamic)
+        self.assertTrue(np.array_equal(np.asarray(legacy), np.asarray(dynamic)))
+
+
 class SDXLMaskEditorSourceTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -137,9 +169,11 @@ class SDXLMaskEditorSourceTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
-    def _write_mask_editor_pair(self, suffix="123.png"):
-        masked_path = self.root / f"clipspace-painted-masked-{suffix}"
-        painted_path = self.root / f"clipspace-painted-{suffix}"
+    def _write_mask_editor_pair(self, suffix="123.png", directory=None):
+        directory = Path(directory or self.root)
+        directory.mkdir(parents=True, exist_ok=True)
+        masked_path = directory / f"clipspace-painted-masked-{suffix}"
+        painted_path = directory / f"clipspace-painted-{suffix}"
 
         masked = Image.new("RGBA", (4, 4), (255, 0, 0, 255))
         alpha = Image.new("L", (4, 4), 255)
@@ -165,6 +199,102 @@ class SDXLMaskEditorSourceTests(unittest.TestCase):
         missing = self.root / "clipspace-painted-masked-missing.png"
         Image.new("RGBA", (4, 4), (1, 2, 3, 255)).save(missing)
         self.assertEqual(nodes.resolve_comfy_mask_editor_sources(missing), (missing, missing))
+
+    def test_resolves_mask_editor_pair_in_clipspace_subfolder(self):
+        clipspace = self.root / "clipspace"
+        masked_path, painted_path = self._write_mask_editor_pair(directory=clipspace)
+        self.assertEqual(
+            nodes.resolve_comfy_mask_editor_sources(masked_path),
+            (painted_path, masked_path),
+        )
+
+    def test_frontend_restores_clipspace_upload_for_mask_editor_layers(self):
+        script_path = (
+            Path(__file__).resolve().parents[1]
+            / "web"
+            / "js"
+            / "sdmlx_mask_editor_clipspace.js"
+        )
+        script = script_path.read_text()
+        self.assertIn('route !== "/upload/image"', script)
+        self.assertIn('body.has("subfolder")', script)
+        self.assertIn('body.append("subfolder", "clipspace")', script)
+        self.assertIn("clipspace-(?:painted-masked|painted|paint|mask)", script)
+        self.assertIn("canonicalMaskEditorWidgetValue", script)
+        self.assertIn('method: "HEAD"', script)
+        self.assertIn("loadedGraphNode", script)
+
+        node = shutil.which("node")
+        if node is None:
+            self.skipTest("Node.js is unavailable for the frontend behavior smoke")
+        runner = r"""
+import fs from "node:fs";
+let source = fs.readFileSync(process.argv[1], "utf8");
+source = source.replace(/^import .*;\s*$/gm, "");
+source = `const app = { registerExtension(extension) { globalThis.extension = extension; } };\n` +
+  `const api = globalThis.testApi;\n` + source;
+globalThis.testApi = { fetchApi() { throw new Error("not used"); } };
+const encoded = Buffer.from(source).toString("base64");
+const module = await import(`data:text/javascript;base64,${encoded}`);
+const name = "clipspace-painted-masked-123.png";
+const bare = `${name} [input]`;
+const canonical = `clipspace/${name} [input]`;
+const nested = [{ filename: name, subfolder: "clipspace", type: "input" }];
+const root = [{ filename: name, subfolder: "", type: "input" }];
+if (module.canonicalMaskEditorWidgetValue(bare, nested) !==
+    canonical) process.exit(1);
+if (module.canonicalMaskEditorWidgetValue(bare, root) !== bare) process.exit(2);
+if (module.canonicalMaskEditorWidgetValue(canonical, nested) !== canonical)
+  process.exit(3);
+if (module.canonicalMaskEditorWidgetValue("ordinary.png [input]", nested) !==
+    "ordinary.png [input]") process.exit(4);
+
+const node = {
+  widgets: [{ name: "image", value: "original.png [input]" }],
+  widgets_values: ["original.png [input]"],
+  properties: { image: "original.png [input]" },
+  images: [],
+  graph: { setDirtyCanvas() {} }
+};
+globalThis.extension.nodeCreated(node);
+node.images = nested;
+node.widgets[0].value = bare;
+node.properties.image = bare;
+node.widgets_values[0] = bare;
+await Promise.resolve();
+if (node.widgets[0].value !== canonical) process.exit(5);
+if (node.properties.image !== canonical) process.exit(6);
+if (node.widgets_values[0] !== canonical) process.exit(7);
+
+const loadedNode = {
+  widgets: [{ name: "image", value: bare }],
+  widgets_values: [bare],
+  properties: { image: bare },
+  graph: { setDirtyCanvas() {} }
+};
+globalThis.testApi.fetchApi = async (route) =>
+  new Response(null, { status: route.includes("subfolder=clipspace") ? 200 : 404 });
+globalThis.extension.loadedGraphNode(loadedNode);
+await new Promise((resolve) => setTimeout(resolve, 0));
+if (loadedNode.widgets[0].value !== canonical) process.exit(8);
+
+const rootNode = {
+  widgets: [{ name: "image", value: bare }],
+  widgets_values: [bare],
+  properties: { image: bare },
+  graph: { setDirtyCanvas() {} }
+};
+globalThis.testApi.fetchApi = async () => new Response(null, { status: 200 });
+globalThis.extension.loadedGraphNode(rootNode);
+await new Promise((resolve) => setTimeout(resolve, 0));
+if (rootNode.widgets[0].value !== bare) process.exit(9);
+"""
+        subprocess.run(
+            [node, "--input-type=module", "-e", runner, str(script_path)],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
 
     def test_loader_uses_companion_rgb_and_selected_alpha(self):
         masked_path, _ = self._write_mask_editor_pair()

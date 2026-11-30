@@ -1292,6 +1292,9 @@ def _find_local_qwen_acceleration_lora(filename: str) -> Path | None:
 
 
 def ensure_qwen_acceleration_patch(selection: str | None) -> tuple[str, Path] | None:
+    from .qwen21_speed_patches import is_selection
+    if is_selection(selection):
+        raise ValueError("Qwen Image 2.1 Speed Patches cannot be used with Qwen 2511/2512")
     package_name = qwen_acceleration_package_name(selection)
     if package_name is None:
         return None
@@ -1317,7 +1320,8 @@ def ensure_qwen_acceleration_patch(selection: str | None) -> tuple[str, Path] | 
                 )
             )
             local_source = downloaded
-        shutil.copy2(local_source, patch_path)
+        from .package_files import clone_or_copy
+        clone_or_copy(local_source, patch_path)
 
     manifest_path = package_path / "manifest.json"
     if not manifest_path.exists():
@@ -2414,6 +2418,7 @@ def sample_qwen_image_edit(
     speed_patch: str | None,
     patch_strength: float = 1.0,
     latent_metadata: dict[str, Any] | None = None,
+    sampler_name: str = "euler",
 ) -> tuple[torch.Tensor, dict[str, Any]]:
     positive_entry, prompt, negative_prompt, images = _qwen_sampling_conditioning(positive, negative)
     model_variant, _model_version = resolve_qwen_model_identity(
@@ -2450,17 +2455,11 @@ def sample_qwen_image_edit(
             lora_specs.insert(0, (str(patch_path), patch_strength, 0.0))
         _qwen_log(f"SDMLX Qwen: acceleration-patch: {patch_label}", verbose=True)
 
-    qwen_scheduler = str(scheduler or "linear")
-    qwen_flow_shift = None
-    if isinstance(sdmlx_model, dict):
-        qwen_scheduler = str(sdmlx_model.get("qwen_scheduler") or qwen_scheduler)
-        if sdmlx_model.get("qwen_flow_shift") is not None:
-            qwen_flow_shift = float(sdmlx_model["qwen_flow_shift"])
-    if qwen_scheduler not in {"linear", "comfy_aura_simple"}:
-        qwen_scheduler = "linear"
-    if qwen_scheduler == QWEN_AURAFLOW_SCHEDULER:
-        if qwen_flow_shift is None:
-            qwen_flow_shift = QWEN_AURAFLOW_DEFAULT_SHIFT
+    qwen_scheduler = str(scheduler or "simple")
+    qwen_flow_shift = sdmlx_model.get("qwen_flow_shift")
+    if qwen_flow_shift is None and sdmlx_model.get("qwen_scheduler") == QWEN_AURAFLOW_SCHEDULER:
+        qwen_flow_shift = QWEN_AURAFLOW_DEFAULT_SHIFT
+    if qwen_flow_shift is not None:
         qwen_flow_shift = max(0.01, min(100.0, float(qwen_flow_shift)))
 
     model = _load_qwen_model(
@@ -2503,6 +2502,10 @@ def sample_qwen_image_edit(
             "scheduler": qwen_scheduler,
             "negative_prompt": negative_prompt,
         }
+        if "sampler_name" in generate_parameters:
+            generate_kwargs["sampler_name"] = sampler_name
+        elif sampler_name != "euler":
+            raise RuntimeError("SDMLX Qwen: loaded runtime lacks the selected sampler; update/restart SDMLX")
         if not is_txt2img:
             if use_direct_images:
                 generate_kwargs["images"] = pil_images

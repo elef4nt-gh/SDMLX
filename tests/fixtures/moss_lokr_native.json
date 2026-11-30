@@ -1,0 +1,6582 @@
+{
+  "revision": "e19f5e957964737da3e80fc54cd21f190a9c7ef3",
+  "license": "GPL-3.0 (ComfyUI); diagnostic oracle only",
+  "methods": {
+    "lora": {
+      "path": "comfy/weight_adapter/lora.py",
+      "file_sha256": "e506062b4eb189be4c36f88270e0fd4dcce038c79a98f7163604ed6b44efe4b5",
+      "source": "def calculate_weight(\n        self,\n        weight,\n        key,\n        strength,\n        strength_model,\n        offset,\n        function,\n        intermediate_dtype=torch.float32,\n        original_weight=None,\n    ):\n        v = self.weights\n        mat1 = comfy.model_management.cast_to_device(\n            v[0], weight.device, intermediate_dtype\n        )\n        mat2 = comfy.model_management.cast_to_device(\n            v[1], weight.device, intermediate_dtype\n        )\n        dora_scale = v[4]\n        reshape = v[5]\n\n        if reshape is not None:\n            weight = pad_tensor_to_shape(weight, reshape)\n\n        if v[2] is not None:\n            alpha = v[2] / mat2.shape[0]\n        else:\n            alpha = 1.0\n\n        if v[3] is not None:\n            # locon mid weights, hopefully the math is fine because I didn't properly test it\n            mat3 = comfy.model_management.cast_to_device(\n                v[3], weight.device, intermediate_dtype\n            )\n            final_shape = [mat2.shape[1], mat2.shape[0], mat3.shape[2], mat3.shape[3]]\n            mat2 = (\n                torch.mm(\n                    mat2.transpose(0, 1).flatten(start_dim=1),\n                    mat3.transpose(0, 1).flatten(start_dim=1),\n                )\n                .reshape(final_shape)\n                .transpose(0, 1)\n            )\n        try:\n            lora_diff = torch.mm(\n                mat1.flatten(start_dim=1), mat2.flatten(start_dim=1)\n            ).reshape(weight.shape)\n            del mat1, mat2\n            if dora_scale is not None:\n                weight = weight_decompose(\n                    dora_scale,\n                    weight,\n                    lora_diff,\n                    alpha,\n                    strength,\n                    intermediate_dtype,\n                    function,\n                )\n            else:\n                weight += function(((strength * alpha) * lora_diff).type(weight.dtype))\n        except Exception as e:\n            logging.error(\"ERROR {} {} {}\".format(self.name, key, e))\n        return weight"
+    },
+    "lokr": {
+      "path": "comfy/weight_adapter/lokr.py",
+      "file_sha256": "b4763cc32215a47e4d906cfa6cbad9cf893f6a1329ada2225fda81fd99fcfeb4",
+      "source": "def calculate_weight(\n        self,\n        weight,\n        key,\n        strength,\n        strength_model,\n        offset,\n        function,\n        intermediate_dtype=torch.float32,\n        original_weight=None,\n    ):\n        v = self.weights\n        w1 = v[0]\n        w2 = v[1]\n        w1_a = v[3]\n        w1_b = v[4]\n        w2_a = v[5]\n        w2_b = v[6]\n        t2 = v[7]\n        dora_scale = v[8]\n        dim = None\n\n        if w1 is None:\n            dim = w1_b.shape[0]\n            w1 = torch.mm(\n                comfy.model_management.cast_to_device(\n                    w1_a, weight.device, intermediate_dtype\n                ),\n                comfy.model_management.cast_to_device(\n                    w1_b, weight.device, intermediate_dtype\n                ),\n            )\n        else:\n            w1 = comfy.model_management.cast_to_device(\n                w1, weight.device, intermediate_dtype\n            )\n\n        if w2 is None:\n            dim = w2_b.shape[0]\n            if t2 is None:\n                w2 = torch.mm(\n                    comfy.model_management.cast_to_device(\n                        w2_a, weight.device, intermediate_dtype\n                    ),\n                    comfy.model_management.cast_to_device(\n                        w2_b, weight.device, intermediate_dtype\n                    ),\n                )\n            else:\n                w2 = torch.einsum(\n                    \"i j k l, j r, i p -> p r k l\",\n                    comfy.model_management.cast_to_device(\n                        t2, weight.device, intermediate_dtype\n                    ),\n                    comfy.model_management.cast_to_device(\n                        w2_b, weight.device, intermediate_dtype\n                    ),\n                    comfy.model_management.cast_to_device(\n                        w2_a, weight.device, intermediate_dtype\n                    ),\n                )\n        else:\n            w2 = comfy.model_management.cast_to_device(\n                w2, weight.device, intermediate_dtype\n            )\n\n        if len(w2.shape) == 4:\n            w1 = w1.unsqueeze(2).unsqueeze(2)\n        if v[2] is not None and dim is not None:\n            alpha = v[2] / dim\n        else:\n            alpha = 1.0\n\n        try:\n            lora_diff = torch.kron(w1, w2).reshape(weight.shape)\n            if dora_scale is not None:\n                weight = weight_decompose(\n                    dora_scale,\n                    weight,\n                    lora_diff,\n                    alpha,\n                    strength,\n                    intermediate_dtype,\n                    function,\n                )\n            else:\n                weight += function(((strength * alpha) * lora_diff).type(weight.dtype))\n        except Exception as e:\n            logging.error(\"ERROR {} {} {}\".format(self.name, key, e))\n        return weight"
+    }
+  },
+  "headers": {
+    "FameGrid-MOSS-Preview.safetensors": {
+      "diffusion_model.layers.0.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.0.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.0.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.0.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.0.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.0.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.0.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.0.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.0.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.0.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.0.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.0.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.0.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.0.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.1.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.1.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.1.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.1.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.1.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.1.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.1.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.1.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.1.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.1.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.1.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.1.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.1.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.1.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.10.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.10.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.10.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.10.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.10.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.10.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.10.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.10.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.10.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.10.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.10.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.10.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.10.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.10.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.11.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.11.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.11.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.11.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.11.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.11.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.11.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.11.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.11.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.11.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.11.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.11.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.11.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.11.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.12.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.12.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.12.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.12.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.12.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.12.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.12.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.12.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.12.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.12.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.12.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.12.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.12.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.12.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.13.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.13.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.13.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.13.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.13.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.13.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.13.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.13.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.13.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.13.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.13.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.13.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.13.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.13.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.14.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.14.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.14.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.14.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.14.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.14.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.14.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.14.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.14.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.14.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.14.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.14.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.14.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.14.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.15.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.15.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.15.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.15.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.15.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.15.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.15.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.15.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.15.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.15.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.15.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.15.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.15.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.15.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.16.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.16.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.16.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.16.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.16.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.16.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.16.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.16.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.16.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.16.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.16.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.16.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.16.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.16.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.17.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.17.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.17.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.17.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.17.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.17.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.17.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.17.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.17.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.17.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.17.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.17.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.17.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.17.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.18.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.18.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.18.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.18.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.18.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.18.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.18.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.18.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.18.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.18.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.18.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.18.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.18.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.18.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.19.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.19.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.19.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.19.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.19.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.19.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.19.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.19.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.19.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.19.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.19.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.19.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.19.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.19.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.2.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.2.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.2.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.2.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.2.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.2.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.2.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.2.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.2.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.2.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.2.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.2.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.2.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.2.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.20.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.20.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.20.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.20.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.20.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.20.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.20.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.20.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.20.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.20.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.20.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.20.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.20.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.20.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.21.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.21.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.21.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.21.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.21.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.21.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.21.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.21.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.21.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.21.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.21.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.21.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.21.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.21.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.23.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.23.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.23.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.23.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.23.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.23.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.23.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.23.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.23.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.23.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.23.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.23.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.23.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.23.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.24.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.24.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.24.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.24.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.24.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.24.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.24.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.24.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.24.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.24.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.24.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.24.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.24.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.24.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.25.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.25.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.25.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.25.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.25.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.25.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.25.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.25.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.25.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.25.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.25.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.25.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.25.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.25.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.26.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.26.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.26.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.26.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.26.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.26.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.26.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.26.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.26.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.26.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.26.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.26.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.26.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.26.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.27.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.27.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.27.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.27.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.27.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.27.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.27.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.27.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.27.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.27.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.27.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.27.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.27.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.27.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.28.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.28.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.28.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.28.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.28.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.28.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.28.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.28.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.28.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.28.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.28.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.28.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.28.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.28.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.29.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.29.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.29.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.29.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.29.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.29.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.29.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.29.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.29.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.29.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.29.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.29.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.29.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.29.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.3.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.3.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.3.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.3.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.3.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.3.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.3.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.3.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.3.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.3.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.3.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.3.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.3.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.3.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.30.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.30.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.30.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.30.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.30.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.30.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.30.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.30.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.30.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.30.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.30.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.30.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.30.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.30.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.31.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.31.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.31.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.31.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.31.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.31.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.31.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.31.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.31.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.31.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.31.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.31.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.31.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.31.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.32.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.32.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.32.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.32.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.32.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.32.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.32.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.32.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.32.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.32.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.32.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.32.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.32.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.32.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.33.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.33.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.33.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.33.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.33.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.33.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.33.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.33.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.33.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.33.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.33.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.33.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.33.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.33.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.34.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.34.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.34.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.34.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.34.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.34.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.34.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.34.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.34.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.34.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.34.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.34.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.34.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.34.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.35.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.35.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.35.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.35.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.35.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.35.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.35.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.35.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.35.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.35.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.35.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.35.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.35.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.35.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.36.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.36.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.36.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.36.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.36.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.36.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.36.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.36.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.36.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.36.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.36.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.36.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.36.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.36.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.37.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.37.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.37.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.37.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.37.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.37.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.37.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.37.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.37.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.37.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.37.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.37.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.37.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.37.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.38.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.38.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.38.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.38.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.38.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.38.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.38.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.38.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.38.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.38.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.38.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.38.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.38.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.38.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.39.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.39.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.39.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.39.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.39.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.39.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.39.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.39.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.39.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.39.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.39.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.39.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.39.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.39.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.4.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.4.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.4.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.4.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.4.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.4.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.4.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.4.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.4.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.4.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.4.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.4.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.4.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.4.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.40.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.40.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.40.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.40.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.40.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.40.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.40.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.40.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.40.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.40.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.40.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.40.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.40.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.40.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.41.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.41.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.41.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.41.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.41.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.41.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.41.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.41.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.41.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.41.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.41.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.41.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.41.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.41.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.5.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.5.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.5.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.5.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.5.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.5.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.5.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.5.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.5.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.5.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.5.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.5.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.5.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.5.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.6.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.6.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.6.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.6.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.6.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.6.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.6.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.6.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.6.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.6.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.6.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.6.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.6.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.6.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.7.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.7.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.7.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.7.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.7.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.7.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.7.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.7.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.7.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.7.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.7.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.7.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.7.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.7.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.8.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.8.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.8.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.8.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.8.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.8.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.8.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.8.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.8.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.8.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.8.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.8.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.8.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.8.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.9.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.9.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.9.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.9.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.9.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.9.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.9.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.9.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.9.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.9.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.9.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.9.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.9.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.9.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      }
+    },
+    "MOSSRealisticSnapshotV1.safetensors": {
+      "diffusion_model.layers.0.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.0.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.0.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.0.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.0.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.0.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.0.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.0.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.0.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.0.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.0.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.0.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.0.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.0.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.1.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.1.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.1.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.1.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.1.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.1.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.1.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.1.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.1.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.1.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.1.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.1.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.1.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.1.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.10.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.10.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.10.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.10.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.10.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.10.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.10.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.10.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.10.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.10.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.10.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.10.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.10.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.10.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.11.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.11.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.11.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.11.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.11.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.11.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.11.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.11.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.11.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.11.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.11.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.11.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.11.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.11.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.12.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.12.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.12.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.12.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.12.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.12.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.12.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.12.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.12.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.12.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.12.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.12.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.12.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.12.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.13.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.13.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.13.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.13.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.13.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.13.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.13.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.13.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.13.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.13.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.13.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.13.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.13.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.13.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.14.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.14.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.14.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.14.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.14.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.14.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.14.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.14.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.14.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.14.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.14.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.14.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.14.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.14.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.15.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.15.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.15.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.15.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.15.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.15.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.15.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.15.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.15.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.15.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.15.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.15.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.15.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.15.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.16.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.16.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.16.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.16.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.16.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.16.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.16.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.16.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.16.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.16.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.16.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.16.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.16.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.16.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.17.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.17.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.17.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.17.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.17.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.17.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.17.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.17.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.17.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.17.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.17.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.17.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.17.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.17.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.18.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.18.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.18.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.18.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.18.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.18.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.18.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.18.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.18.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.18.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.18.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.18.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.18.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.18.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.19.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.19.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.19.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.19.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.19.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.19.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.19.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.19.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.19.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.19.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.19.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.19.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.19.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.19.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.2.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.2.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.2.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.2.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.2.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.2.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.2.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.2.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.2.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.2.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.2.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.2.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.2.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.2.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.20.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.20.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.20.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.20.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.20.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.20.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.20.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.20.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.20.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.20.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.20.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.20.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.20.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.20.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.21.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.21.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.21.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.21.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.21.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.21.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.21.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.21.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.21.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.21.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.21.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.21.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.21.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.21.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.23.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.23.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.23.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.23.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.23.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.23.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.23.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.23.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.23.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.23.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.23.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.23.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.23.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.23.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.24.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.24.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.24.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.24.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.24.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.24.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.24.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.24.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.24.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.24.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.24.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.24.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.24.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.24.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.25.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.25.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.25.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.25.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.25.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.25.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.25.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.25.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.25.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.25.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.25.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.25.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.25.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.25.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.26.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.26.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.26.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.26.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.26.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.26.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.26.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.26.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.26.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.26.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.26.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.26.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.26.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.26.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.27.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.27.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.27.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.27.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.27.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.27.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.27.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.27.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.27.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.27.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.27.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.27.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.27.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.27.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.28.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.28.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.28.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.28.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.28.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.28.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.28.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.28.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.28.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.28.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.28.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.28.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.28.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.28.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.29.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.29.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.29.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.29.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.29.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.29.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.29.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.29.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.29.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.29.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.29.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.29.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.29.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.29.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.3.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.3.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.3.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.3.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.3.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.3.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.3.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.3.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.3.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.3.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.3.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.3.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.3.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.3.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.30.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.30.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.30.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.30.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.30.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.30.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.30.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.30.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.30.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.30.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.30.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.30.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.30.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.30.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.31.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.31.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.31.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.31.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.31.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.31.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.31.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.31.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.31.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.31.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.31.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.31.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.31.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.31.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.32.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.32.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.32.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.32.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.32.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.32.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.32.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.32.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.32.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.32.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.32.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.32.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.32.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.32.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.33.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.33.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.33.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.33.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.33.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.33.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.33.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.33.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.33.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.33.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.33.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.33.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.33.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.33.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.34.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.34.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.34.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.34.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.34.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.34.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.34.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.34.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.34.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.34.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.34.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.34.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.34.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.34.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.35.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.35.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.35.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.35.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.35.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.35.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.35.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.35.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.35.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.35.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.35.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.35.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.35.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.35.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.36.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.36.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.36.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.36.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.36.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.36.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.36.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.36.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.36.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.36.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.36.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.36.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.36.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.36.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.37.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.37.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.37.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.37.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.37.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.37.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.37.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.37.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.37.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.37.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.37.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.37.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.37.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.37.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.38.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.38.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.38.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.38.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.38.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.38.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.38.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.38.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.38.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.38.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.38.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.38.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.38.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.38.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.39.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.39.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.39.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.39.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.39.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.39.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.39.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.39.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.39.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.39.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.39.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.39.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.39.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.39.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.4.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.4.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.4.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.4.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.4.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.4.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.4.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.4.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.4.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.4.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.4.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.4.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.4.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.4.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.40.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.40.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.40.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.40.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.40.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.40.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.40.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.40.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.40.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.40.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.40.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.40.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.40.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.40.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.41.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.41.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.41.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.41.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.41.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.41.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.41.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.41.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.41.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.41.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.41.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.41.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.41.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.41.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.5.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.5.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.5.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.5.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.5.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.5.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.5.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.5.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.5.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.5.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.5.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.5.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.5.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.5.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.6.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.6.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.6.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.6.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.6.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.6.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.6.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.6.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.6.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.6.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.6.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.6.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.6.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.6.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.7.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.7.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.7.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.7.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.7.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.7.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.7.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.7.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.7.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.7.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.7.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.7.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.7.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.7.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.8.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.8.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.8.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.8.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.8.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.8.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.8.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.8.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.8.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.8.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.8.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.8.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.8.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.8.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.9.proj.ffn_down.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.9.proj.ffn_down.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.9.proj.ffn_down.lokr_w2": {
+        "shape": [
+          768,
+          2048
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.9.proj.ffn_up_gate.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.9.proj.ffn_up_gate.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.9.proj.ffn_up_gate.lokr_w2": {
+        "shape": [
+          4096,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.9.proj.k.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.9.proj.o.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.9.proj.o.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.9.proj.o.lokr_w2": {
+        "shape": [
+          768,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.9.proj.q.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.9.proj.qkv.lokr_w1": {
+        "shape": [
+          4,
+          4
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.9.proj.qkv.lokr_w2": {
+        "shape": [
+          2304,
+          768
+        ],
+        "dtype": "BF16"
+      },
+      "diffusion_model.layers.9.proj.v.alpha": {
+        "shape": [],
+        "dtype": "BF16"
+      }
+    }
+  }
+}

@@ -235,7 +235,7 @@ class QwenTransformer(nn.Module):
             return None
         flow_shift = getattr(config, "flow_shift", None)
         flow_shift_key = None if flow_shift is None else round(float(flow_shift), 6)
-        return (
+        cache_key = (
             scheduler_name,
             int(config.num_inference_steps),
             int(config.width),
@@ -246,6 +246,8 @@ class QwenTransformer(nn.Module):
             int(batch_size),
             timestep_zero_index is not None,
         )
+        sampler_name = getattr(config.scheduler, "sampler_name", "euler")
+        return cache_key if sampler_name == "euler" else cache_key + (sampler_name,)
 
     def project_image_hidden_states(self, hidden_states: mx.array) -> mx.array:
         hidden_states = self.img_in(hidden_states)

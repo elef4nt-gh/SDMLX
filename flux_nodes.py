@@ -2612,6 +2612,7 @@ class SDMLXFluxNativeLoader:
         return {
             "required": {
                 "model_name": (_diffusion_model_names(),),
+                "source_contract": (["auto", "Krea 2 Turbo", "Krea 2 Raw"], {"default": "auto"}),
             }
         }
 
@@ -2620,8 +2621,20 @@ class SDMLXFluxNativeLoader:
     FUNCTION = "load"
     CATEGORY = "SDMLX/Loaders"
 
-    def load(self, model_name: str):
+    def load(self, model_name: str, source_contract="auto"):
+        result = self._load(model_name, source_contract)
+        from .nodes import release_krea2_for_family_switch
+        release_krea2_for_family_switch(model=result[0])
+        return result
+
+    def _load(self, model_name: str, source_contract="auto"):
         path = _full_diffusion_model_path(model_name)
+        from .moss_assets import looks_like_checkpoint as is_moss_checkpoint, model_handle as moss_model
+        if is_moss_checkpoint(path):
+            return (moss_model(path),)
+        from .krea2_assets import looks_like_checkpoint as is_krea2_checkpoint, model_handle as krea2_model
+        if is_krea2_checkpoint(path):
+            return (krea2_model(path, source_contract),)
         try:
             from .flux2_nodes import flux2_model_from_checkpoint, is_flux2_checkpoint_file
 

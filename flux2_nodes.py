@@ -789,30 +789,19 @@ def _flux2_file_identity(path: Path) -> dict[str, Any]:
 
 
 def _flux2_clone_or_copy(source: Path, destination: Path) -> str:
+    from .package_files import clone_or_copy, clone_or_copy_tree
     source = source.expanduser().resolve()
+    if source == destination.resolve():
+        raise ValueError("Package source and destination must differ")
+    if source.is_file():
+        return clone_or_copy(source, destination, overwrite=True)
     destination.parent.mkdir(parents=True, exist_ok=True)
     if destination.exists() or destination.is_symlink():
         if destination.is_dir() and not destination.is_symlink():
             shutil.rmtree(destination)
         else:
             destination.unlink()
-    if sys.platform == "darwin" and source.is_file():
-        try:
-            result = subprocess.run(  # type: ignore[name-defined]
-                ["cp", "-c", str(source), str(destination)],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                check=False,
-            )
-            if result.returncode == 0 and destination.exists():
-                return "apfs_clone"
-        except Exception:
-            pass
-    if source.is_dir():
-        shutil.copytree(source, destination)
-    else:
-        shutil.copy2(source, destination)
-    return "copy"
+    return clone_or_copy_tree(source, destination)
 
 
 def _flux2_link_or_copy_dir(source: Path, destination: Path) -> str:
@@ -860,15 +849,7 @@ def _flux2_link_or_copy_path(source: Path, destination: Path) -> str:
 
 
 def _flux2_copy_dir_into_package(source: Path, destination: Path) -> str:
-    source = source.expanduser().resolve()
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    if destination.exists() or destination.is_symlink():
-        if destination.is_dir() and not destination.is_symlink():
-            shutil.rmtree(destination)
-        else:
-            destination.unlink()
-    shutil.copytree(source, destination)
-    return "copy"
+    return _flux2_clone_or_copy(source, destination)
 
 
 def _flux2_remove_package_component_path(package_path: Path, component: str) -> None:
@@ -6186,7 +6167,7 @@ class SDMLXFlux2LabRuntimePlan:
     RETURN_TYPES = (_FLUX2_LAB_RUNTIME_PLAN_TYPE, "STRING")
     RETURN_NAMES = ("runtime_plan", "summary")
     FUNCTION = "plan"
-    CATEGORY = "SDMLX/FLUX.2 Lab"
+    CATEGORY = "SDMLX Lab/FLUX.2"
 
     def plan(
         self,
@@ -6226,7 +6207,7 @@ class SDMLXFlux2LabKSampler:
     RETURN_TYPES = ("mlx_latent",)
     RETURN_NAMES = ("latent",)
     FUNCTION = "sample"
-    CATEGORY = "SDMLX/FLUX.2 Lab"
+    CATEGORY = "SDMLX Lab/FLUX.2"
 
     @classmethod
     def IS_CHANGED(cls, *args, **kwargs):
@@ -6847,8 +6828,6 @@ NODE_CLASS_MAPPINGS = {
     "SDMLXFlux2EmptyLatentImage": SDMLXFlux2EmptyLatentImage,
     "SDMLXFlux2ReferenceLatent": SDMLXFlux2ReferenceLatent,
     "SDMLXFlux2KleinKSampler": SDMLXFlux2KleinKSampler,
-    "SDMLXFlux2LabRuntimePlan": SDMLXFlux2LabRuntimePlan,
-    "SDMLXFlux2LabKSampler": SDMLXFlux2LabKSampler,
     "SDMLXFlux2KleinEnhancerAdvanced": SDMLXFlux2KleinEnhancerAdvanced,
     "SDMLXFlux2KleinEnhancedEditSampler": SDMLXFlux2KleinEnhancedEditSampler,
 }
@@ -6858,8 +6837,6 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "SDMLXFlux2EmptyLatentImage": "🍏 SDMLX Empty Latent Image FLUX.2",
     "SDMLXFlux2ReferenceLatent": "🍏 SDMLX Reference Latent",
     "SDMLXFlux2KleinKSampler": "🍏 SDMLX KSampler (FLUX.2-klein)",
-    "SDMLXFlux2LabRuntimePlan": "🍏 SDMLX FLUX.2 Lab Runtime Plan",
-    "SDMLXFlux2LabKSampler": "🍏 SDMLX KSampler (FLUX.2 Lab)",
     "SDMLXFlux2KleinEnhancerAdvanced": "🍏 SDMLX FLUX.2 Klein Enhancer Advanced",
     "SDMLXFlux2KleinEnhancedEditSampler": "🍏 SDMLX KSampler (FLUX.2-klein Enhanced Edit)",
 }

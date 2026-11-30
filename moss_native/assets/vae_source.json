@@ -1,0 +1,11 @@
+{
+  "revision": "fc5de0d56fc910cbca6f6625a70f5f582b26deb1",
+  "rfilename": "vae/diffusion_pytorch_model.safetensors",
+  "blobId": "e81a7a291d5de6a0b0303cf19f07b109bebfde1b",
+  "size": 249521372,
+  "lfs": {
+    "sha256": "c3bdf94dc67ec69b30ea9fe1fa8340085679cae64d019f7c7e4a9921f1a7f17a",
+    "size": 249521372,
+    "pointerSize": 134
+  }
+}

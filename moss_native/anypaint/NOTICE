@@ -1,0 +1,21 @@
+ComfyUI MOSS AnyPaint
+Copyright (c) 2026 yijunwang2
+
+Node interfaces, workflow and canvas helpers are adapted from
+https://github.com/alexw5702-afk/krea2-anypaint (MIT).
+The Krea registered model core is not included in this package.
+
+MOSS-specific registered reference placement reproduces the MOSS AnyPaint
+standalone runtime's geometry. Model loading, attention, text encoding and
+sampling call the user's installed ComfyUI implementation; its code is not
+redistributed here and retains its own license.
+https://github.com/Comfy-Org/ComfyUI
+
+MOSS-Image-Base: OpenMOSS Team, Apache-2.0
+https://huggingface.co/OpenMOSS-Team/MOSS-Image-Base
+Base 8-step DMD2: lodestones, Apache-2.0
+https://huggingface.co/lodestones/MOSS-Image-Base-8-steps-dmd
+Model weights are downloaded separately and are not included in this repository.
+
+Showcase sources are synthetic examples from the earlier Krea AnyPaint release.
+Showcase results use MOSS AnyPaint. No training data is distributed.

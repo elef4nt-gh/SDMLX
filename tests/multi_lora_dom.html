@@ -1,0 +1,196 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>SDMLX Multi LoRA DOM regression</title>
+<style>
+body { background:#202124; color:#ddd; font:14px Arial; padding:24px; }
+.fixture { background:#353d41; padding:16px; border-radius:12px; margin-bottom:20px; }
+.mount { margin:4px 0; }
+h3 { font-size:16px; margin:0 0 20px; }
+#result { white-space:pre-wrap; }
+</style>
+<div id="result">RUNNING</div>
+<script type="module">
+const assert = (ok, message) => { if (!ok) throw Error(message); };
+let extension, chooser, refreshes = 0;
+window.app = { registerExtension: e => extension = e, canvas:{ds:{scale:1}} };
+window.api = {fetchApi:async() => {refreshes++; return {json:async()=>({SDMLX_MultiLoraLoader:{input:{required:{
+  lora_1:[["", "selfmade/aggie100_XL.safetensors", "selfmade/aleso.safetensors", "selfmade/alesol2.safetensors", "SDXL/NsfwPovAllInOneLoraSdxl-000009.safetensors"]]
+}}}})}}};
+window.LiteGraph = {NODE_WIDGET_HEIGHT:20, ContextMenu:class {constructor(values, opts) {chooser={values,...opts};}}};
+const pause = () => new Promise(resolve => setTimeout(resolve, 70));
+class Multi {
+  constructor() {
+    this.size=[360,200]; this.inputs=[];
+    this.container=document.createElement('section'); this.container.className='fixture';
+    this.container.style.width='360px';
+    const title=document.createElement('h3'); title.textContent='🍏 SDMLX Multi LoRA Loader'; this.container.append(title);
+    document.body.append(this.container);
+    this.widgets=[{name:'slot_count',value:4,type:'number'}, {name:'enabled',value:true,type:'toggle'}];
+    const names=['selfmade/aggie100_XL.safetensors','selfmade/aleso.safetensors','selfmade/alesol2.safetensors','SDXL/NsfwPovAllInOneLoraSdxl-000009.safetensors'];
+    for(let i=1;i<=12;i++) this.widgets.push(
+      {name:`enabled_${i}`,value:i===2,type:'toggle'},
+      {name:`lora_${i}`,value:names[i-1]??'',type:'combo',options:{values:['',...names]}},
+      {name:`strength_${i}`,value:[1.25,.5,.5,1][i-1]??1,type:'number'});
+  }
+  addDOMWidget(name,type,element,options) {
+    const mount=document.createElement('div'); mount.className='mount'; mount.append(element); this.container.append(mount);
+    const widget={name,type,element,options,computeSize:()=>[360,32]}; this.widgets.push(widget); return widget;
+  }
+  setDirtyCanvas() { for(const w of this.widgets) if(w.element) w.element.parentElement.hidden=!!w.hidden; }
+}
+const w = (n,name) => n.widgets.find(w=>w.name===name);
+const row = (n,i) => w(n,`sdmlx_lora_row_${i}`).element;
+const controls = (n,i) => row(n,i).querySelectorAll('button,input,select');
+const saved = n => n.widgets.filter(w=>w.options?.serialize!==false && w.serialize!==false).map(w=>w.value);
+try {
+  Object.assign(window, await import("../web/js/lib/selected_file.js"));
+  window.fitWidgetText = (await import('../web/js/lib/path_label.js')).fitWidgetText;
+  const source=await (await fetch('../web/js/sdmlx_multi_lora.js')).text();
+  await import(URL.createObjectURL(new Blob([source.replace(/^import .*\n/gm,'')],{type:'text/javascript'})));
+  await extension.beforeRegisterNodeDef(Multi,{name:'SDMLX_MultiLoraLoader'});
+  const n = new Multi(); n.onNodeCreated(); await pause();
+  const originalNames=n.widgets.map(w=>w.name);
+  assert(n.widgets.filter(w=>w.element).length===13,'one DOM widget per row and add');
+  assert(!n.container.querySelector('canvas'),'must not create a legacy canvas');
+  const [toggle,select,minus,input,plus]=controls(n,1);
+  let runs=0, strengthAtRun;
+  const runShortcut=event=>{
+    if (event.key==='Enter' && event.ctrlKey && event.altKey && !event.defaultPrevented) {
+      runs++; strengthAtRun=w(n,'strength_1').value; event.preventDefault();
+    }
+  };
+  document.addEventListener('keydown',runShortcut);
+  for (const control of [toggle,select,minus,plus,w(n,'sdmlx_add_lora').element.querySelector('button'),input]) {
+    control.focus();
+    if (control===input) input.value='1,42';
+    const before=runs;
+    control.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,altKey:true,bubbles:true,cancelable:true}));
+    assert(runs===before+1 && chooser==null,'Ctrl+Option+Enter reaches Comfy once from '+control.ariaLabel);
+  }
+  assert(strengthAtRun===1.42,'run uses the pending strength');
+  document.removeEventListener('keydown',runShortcut);
+  input.value='1.25'; input.blur();
+  plus.click(); assert(w(n,'strength_1').value===1.30,'plus .05');
+  minus.click(); assert(w(n,'strength_1').value===1.25,'minus .05');
+  input.focus(); input.value='0,73'; input.dispatchEvent(new Event('change')); input.blur();
+  plus.click(); assert(w(n,'strength_1').value===.78 && input.value==='0.78','manual precision kept');
+  input.value='nonsense'; input.dispatchEvent(new Event('change'));
+  assert(input.value==='0.78','invalid text restores canonical value');
+  input.value=''; input.dispatchEvent(new Event('change')); assert(input.value==='0.78','empty does not set zero');
+  input.value='50'; input.dispatchEvent(new Event('change')); plus.click(); assert(input.value==='4','upper clamp');
+  input.value='-50'; input.dispatchEvent(new Event('change')); minus.click(); assert(input.value==='-4','lower clamp');
+  input.value='.73'; input.dispatchEvent(new Event('change')); input.focus();
+  input.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true,cancelable:true}));
+  assert(input.value==='0.78','keyboard .05'); input.blur();
+  toggle.click(); assert(w(n,'enabled_1').value===true && toggle.getAttribute('aria-checked')==='true','switch');
+  w(n,'enabled').value=false; w(n,'enabled').callback(); await pause();
+  assert([...controls(n,1)].every(c=>c.disabled),'global disabled'); plus.click(); assert(input.value==='0.78','disabled cannot alter values');
+  w(n,'enabled').value=true; w(n,'enabled').callback(); await pause();
+  select.focus(); await pause(); assert(refreshes>1,'refreshes LoRA inventory');
+  select.value='selfmade/aleso.safetensors'; select.dispatchEvent(new Event('change')); select.blur();
+  await pause(); assert(w(n,'lora_1').value==='selfmade/aleso.safetensors','selection backing');
+  chooser=null;
+  const pointer=new PointerEvent('pointerdown',{bubbles:true,cancelable:true,button:0});
+  select.dispatchEvent(pointer);
+  assert(pointer.defaultPrevented && chooser===null,'native popup suppressed without double menu');
+  select.click(); await pause();
+  assert(chooser?.title==='Choose LoRA','existing row uses Add ContextMenu');
+  chooser.callback('selfmade/aggie100_XL.safetensors'); await pause();
+  assert(select.value==='selfmade/aggie100_XL.safetensors','menu retains full path and updates display');
+  chooser=null;
+  select.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+  await pause(); assert(chooser?.title==='Choose LoRA','keyboard menu');
+  // Actual browser layout at five zooms and three node widths.
+  for(const width of [300,360,600]) for(const zoom of [.5,.75,1,1.5,2]) {
+    n.container.style.width=width+'px'; n.container.style.transformOrigin='top left';
+    n.container.style.transform=`scale(${zoom})`;
+    const boxes=[1,2,3,4].map(i=>row(n,i).getBoundingClientRect());
+    assert(boxes.every(r=>Math.abs(r.height-32*zoom)<.1),`scaled height ${width}/${zoom}`);
+    assert(boxes.every((r,i)=>i===0 || r.top>=boxes[i-1].bottom),`overlap ${width}/${zoom}`);
+    for(const c of controls(n,1)) {
+      const rect=c.getBoundingClientRect();
+      assert(rect.left>=boxes[0].left-.1 && rect.right<=boxes[0].right+.1,`control overflow ${width}/${zoom}`);
+      const hit=document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2);
+      assert(hit===c,`browser hit target at ${width}/${zoom}`);
+    }
+    plus.click(); minus.click(); assert(w(n,'strength_1').value===.78,`steps zoom ${zoom}`);
+  }
+  n.container.style.transform=''; n.container.style.width='480px';
+  // Nodes 2 v1.53.10 WidgetGrid: DOM widgets get auto tracks and flex:1.
+  // Fixed child heights alone do not prevent auto tracks stretching on resize.
+  const grid=document.createElement('div'); grid.className='lg-node-widgets';
+  grid.style.cssText='display:grid;grid-template-columns:minmax(0,1fr);gap:4px;flex:1;grid-template-rows:repeat(5,auto)';
+  for(const mount of [...n.container.querySelectorAll('.mount')]) grid.append(mount);
+  n.container.append(grid);
+  n.container.style.display='flex'; n.container.style.flexDirection='column';
+  for(const mount of grid.children) mount.style.margin='0';
+  const offsets=()=>[1,2,3,4].map(i=>row(n,i).getBoundingClientRect().top-grid.getBoundingClientRect().top)
+    .concat(w(n,'sdmlx_add_lora').element.getBoundingClientRect().top-grid.getBoundingClientRect().top);
+  n.container.style.height='300px'; const fixedOffsets=offsets();
+  for(const height of [500,800,350]) {
+    n.container.style.height=height+'px';
+    assert(JSON.stringify(offsets())===JSON.stringify(fixedOffsets),`fixed row spacing at node height ${height}`);
+    const addBox=w(n,'sdmlx_add_lora').element.getBoundingClientRect();
+    assert(grid.getBoundingClientRect().bottom>addBox.bottom+50,'unused height below add');
+  }
+  // Other nodes with auto tracks must retain their original stretch behavior.
+  const other=document.createElement('div'); other.className='lg-node-widgets';
+  other.style.cssText='display:grid;height:200px;grid-template-rows:auto auto';
+  other.innerHTML='<div>x</div><div>y</div>'; document.body.append(other);
+  assert(Math.abs(other.firstElementChild.getBoundingClientRect().height-100)<.01,'unrelated widget grid unchanged');
+  other.remove();
+  const values=saved(n); assert(values.length===38,'backing-only serialization');
+  const restored = new Multi(); restored.onNodeCreated(); await pause();
+  restored.widgets.filter(w=>w.options?.serialize!==false && w.serialize!==false).forEach((w,i)=>w.value=values[i]);
+  restored.onConfigure({size:[480,260]}); await pause();
+  assert(JSON.stringify(saved(restored))===JSON.stringify(values),'reload values');
+  assert(restored.widgets.length===n.widgets.length,'no duplicated DOM widgets on reconfigure');
+  chooser=null; row(restored,1).querySelector('select').click(); await pause();
+  assert(chooser?.title==='Choose LoRA','restored row still uses ContextMenu');
+  assert(JSON.stringify(n.widgets.map(w=>w.name))===JSON.stringify(originalNames),'unchanged order');
+  // All slots full, removing one must allow adding into that same slot.
+  w(restored,'slot_count').value=12;
+  for(let i=1;i<=12;i++) w(restored,`lora_${i}`).value='selfmade/aleso.safetensors';
+  restored.onConfigure({size:[480,500]}); await pause();
+  assert(w(restored,'sdmlx_add_lora').hidden,'hide add at capacity');
+  const beforeRemove=saved(restored);
+  const removeEvent=new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:100,clientY:100});
+  let bubbled=false;
+  restored.container.addEventListener('contextmenu',()=>bubbled=true);
+  row(restored,3).querySelector('select').dispatchEvent(removeEvent);
+  assert(removeEvent.defaultPrevented && !bubbled,'row menu suppresses browser/node context menu');
+  assert(chooser.values[0].content==='Remove LoRA','explicit remove action');
+  assert(JSON.stringify(saved(restored))===JSON.stringify(beforeRemove),'opening/dismissing menu does not mutate');
+  chooser.values[0].callback(); await pause();
+  assert(w(restored,'lora_3').value==='','remove clears only selected backing slot');
+  const afterRemove=saved(restored);
+  assert(afterRemove.every((v,i)=>v===beforeRemove[i] || i===restored.widgets.filter(w=>w.options?.serialize!==false && w.serialize!==false).findIndex(w=>w.name==='lora_3')),'other slots and strengths preserved');
+  assert(!w(restored,'sdmlx_add_lora').hidden && row(restored,3).hidden,'empty slot reusable');
+  w(restored,'sdmlx_add_lora').element.querySelector('button').click(); await pause();
+  chooser.callback('selfmade/aggie100_XL.safetensors'); await pause();
+  assert(w(restored,'lora_3').value==='selfmade/aggie100_XL.safetensors','reuses cleared slot');
+  w(restored,'enabled').value=false; w(restored,'enabled').callback();
+  row(restored,3).dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}));
+  assert(chooser.values[0].disabled,'global-disabled rack keeps removal disabled');
+  chooser.values[0].callback();
+  assert(w(restored,'lora_3').value==='selfmade/aggie100_XL.safetensors','disabled removal cannot mutate');
+  w(restored,'enabled').value=true; w(restored,'enabled').callback();
+  // Dropdown None remains available; removing every row leaves Add usable.
+  for(let i=1;i<=12;i++) {
+    const select=row(restored,i).querySelector('select');
+    select.value=''; select.dispatchEvent(new Event('change'));
+  }
+  await pause();
+  assert(!w(restored,'sdmlx_add_lora').hidden,'removing last row leaves Add');
+  assert(Array.from({length:12},(_,i)=>row(restored,i+1).hidden).every(Boolean),'all removed rows hidden');
+  restored.onConfigure({size:[480,500]}); await pause();
+  assert(w(restored,'lora_3').value==='' && row(restored,3).hidden,'removed slot stays removed after configure');
+  restored.container.remove();
+  n.container.style.width='480px';
+  document.querySelector('#result').textContent='PASS: real DOM layout/hit targets at 15 width/zoom combinations; fixed spacing at four node heights, unrelated grids unchanged; ±0.05, manual input, switches, selection refresh, 12 slots, serialization/reconfigure; right-click removal, cancellation, disabled state, slot reuse and last-row removal.';
+  document.title='PASS';
+} catch(error) {
+  document.querySelector('#result').textContent='FAIL: '+error.stack;
+  document.title='FAIL';
+}
+</script>

@@ -1,0 +1,11 @@
+{
+  "repo_id": "elef4nt/sdmlx-acceleration-patches",
+  "revision": "2a4d689a856ce4eb1798586acaea3fc48040518a",
+  "assets": {
+    "qwen-turbo-r128": {
+      "path": "Qwen-Image-2.1-qwen-turbo-r128.sdmlxpatch/patch.safetensors",
+      "bytes": 671148024,
+      "sha256": "e01f397ee02920eb502b3347935bb3f766ccaf31d2e06a5c9dc79af3fb950ece"
+    }
+  }
+}

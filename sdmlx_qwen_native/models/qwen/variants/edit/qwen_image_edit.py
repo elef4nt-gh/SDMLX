@@ -112,6 +112,7 @@ class QwenImageEdit(nn.Module):
         image_slots: list[int] | None = None,
         progress_callback: Callable[[int, int], None] | None = None,
         images: list[Image.Image] | None = None,
+        sampler_name: str = "euler",
     ) -> GeneratedImage:
         image_inputs = list(images or image_paths or [])
         if not image_inputs:
@@ -145,6 +146,12 @@ class QwenImageEdit(nn.Module):
             height=config.height,
         )
         timing["noise"] = time.perf_counter() - t0
+
+        # Initial noise/Img2Img scaling uses the original curve. The solver
+        # adapter changes only integration and its model-evaluation sigmas.
+        if sampler_name != "euler":
+            from sdmlx_qwen_native.models.qwen.sampling import install_sampler
+            install_sampler(config, sampler_name, seed)
 
         # 2. Encode the prompt
         t0 = time.perf_counter()
@@ -290,74 +297,81 @@ class QwenImageEdit(nn.Module):
                 _qwen_finite_stats("projected_static_image_latents", projected_static_image_latents)
             _qwen_finite_stats("projected_prompt_embeds", projected_prompt_embeds)
 
-        t0 = time.perf_counter()
-        for t in time_steps:
-            try:
-                t_step = time.perf_counter()
-                t_pos = time.perf_counter()
-                # 5.t Concatenate the updated latents with the static image latents
-                if static_image_latents is not None:
-                    hidden_states = latents
-                    hidden_states_neg = latents
-                else:
-                    hidden_states = latents
-                    hidden_states_neg = latents
+        def timed_prediction(latents, t):
+            t_pos = time.perf_counter()
+            # 5.t Concatenate the updated latents with the static image latents
+            if static_image_latents is not None:
+                hidden_states = latents
+                hidden_states_neg = latents
+            else:
+                hidden_states = latents
+                hidden_states_neg = latents
 
-                # 6.t Predict the noise
-                timestep_zero_index = (
-                    latents.shape[1]
-                    if static_image_latents is not None and self.ref_method == "index_timestep_zero"
-                    else None
-                )
-                noise = self.transformer(
+            # 6.t Predict the noise
+            timestep_zero_index = (
+                latents.shape[1]
+                if static_image_latents is not None and self.ref_method == "index_timestep_zero"
+                else None
+            )
+            noise = self.transformer(
+                t=t,
+                config=config,
+                hidden_states=hidden_states,
+                encoder_hidden_states=prompt_embeds,
+                encoder_hidden_states_mask=prompt_block_mask,
+                qwen_image_ids=qwen_image_ids,
+                cond_image_grid=cond_image_grid,
+                timestep_zero_index=timestep_zero_index,
+                image_rotary_embeddings=prompt_rotary_embeddings,
+                preprojected_image_tail=projected_static_image_latents,
+                projected_encoder_hidden_states=projected_prompt_embeds,
+                block_attention_mask=prompt_block_mask,
+            )[:, : latents.shape[1]]
+            _raise_if_nonfinite(f"step_{int(t)}_noise", noise)
+            if step_timings_enabled:
+                mx.eval(noise)
+            if finite_diagnostics:
+                _qwen_finite_stats(f"step_{int(t)}_noise", noise)
+            positive_seconds = time.perf_counter() - t_pos
+            if abs(config.guidance - 1.0) < 1e-6:
+                guided_noise = noise
+                negative_seconds = 0.0
+            else:
+                t_neg = time.perf_counter()
+                noise_negative = self.transformer(
                     t=t,
                     config=config,
-                    hidden_states=hidden_states,
-                    encoder_hidden_states=prompt_embeds,
-                    encoder_hidden_states_mask=prompt_block_mask,
+                    hidden_states=hidden_states_neg,
+                    encoder_hidden_states=negative_prompt_embeds,
+                    encoder_hidden_states_mask=negative_block_mask,
                     qwen_image_ids=qwen_image_ids,
                     cond_image_grid=cond_image_grid,
                     timestep_zero_index=timestep_zero_index,
-                    image_rotary_embeddings=prompt_rotary_embeddings,
+                    image_rotary_embeddings=negative_rotary_embeddings,
                     preprojected_image_tail=projected_static_image_latents,
-                    projected_encoder_hidden_states=projected_prompt_embeds,
-                    block_attention_mask=prompt_block_mask,
+                    projected_encoder_hidden_states=projected_negative_prompt_embeds,
+                    block_attention_mask=negative_block_mask,
                 )[:, : latents.shape[1]]
-                _raise_if_nonfinite(f"step_{int(t)}_noise", noise)
+                _raise_if_nonfinite(f"step_{int(t)}_negative_noise", noise_negative)
                 if step_timings_enabled:
-                    mx.eval(noise)
-                if finite_diagnostics:
-                    _qwen_finite_stats(f"step_{int(t)}_noise", noise)
-                positive_seconds = time.perf_counter() - t_pos
-                if abs(config.guidance - 1.0) < 1e-6:
-                    guided_noise = noise
-                    negative_seconds = 0.0
-                else:
-                    t_neg = time.perf_counter()
-                    noise_negative = self.transformer(
-                        t=t,
-                        config=config,
-                        hidden_states=hidden_states_neg,
-                        encoder_hidden_states=negative_prompt_embeds,
-                        encoder_hidden_states_mask=negative_block_mask,
-                        qwen_image_ids=qwen_image_ids,
-                        cond_image_grid=cond_image_grid,
-                        timestep_zero_index=timestep_zero_index,
-                        image_rotary_embeddings=negative_rotary_embeddings,
-                        preprojected_image_tail=projected_static_image_latents,
-                        projected_encoder_hidden_states=projected_negative_prompt_embeds,
-                        block_attention_mask=negative_block_mask,
-                    )[:, : latents.shape[1]]
-                    _raise_if_nonfinite(f"step_{int(t)}_negative_noise", noise_negative)
-                    if step_timings_enabled:
-                        mx.eval(noise_negative)
-                    negative_seconds = time.perf_counter() - t_neg
-                    guided_noise = QwenImage.compute_guided_noise(noise, noise_negative, config.guidance)
-                    _raise_if_nonfinite(f"step_{int(t)}_guided_noise", guided_noise)
+                    mx.eval(noise_negative)
+                negative_seconds = time.perf_counter() - t_neg
+                guided_noise = QwenImage.compute_guided_noise(noise, noise_negative, config.guidance)
+                _raise_if_nonfinite(f"step_{int(t)}_guided_noise", guided_noise)
+            return guided_noise, positive_seconds, negative_seconds
 
+        def predict_velocity(latents, t):
+            return timed_prediction(latents, t)[0]
+
+        t0 = time.perf_counter()
+        step_options = {"predict_velocity": predict_velocity} if sampler_name == "heun" else {}
+        for t in time_steps:
+            try:
+                t_step = time.perf_counter()
+                guided_noise, positive_seconds, negative_seconds = timed_prediction(latents, t)
                 # 7.t Take one denoise step
                 t_scheduler = time.perf_counter()
-                latents = config.scheduler.step(noise=guided_noise, timestep=t, latents=latents)
+                latents = config.scheduler.step(noise=guided_noise, timestep=t, latents=latents, **step_options)
                 _raise_if_nonfinite(f"step_{int(t)}_latents", latents)
                 scheduler_seconds = time.perf_counter() - t_scheduler
                 if finite_diagnostics:

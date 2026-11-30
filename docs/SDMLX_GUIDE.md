@@ -2,7 +2,7 @@
 
 SDMLX tries to keep ComfyUI familiar while making SDXL on Apple Silicon feel more direct. A few controls are named differently from older diffusion nodes on purpose: the goal is to describe what the control does in the image or workflow, not the implementation detail behind it.
 
-Example workflows are shipped with the node suite in `resources/workflows`. The `speed_workflows` subfolder contains DMD2 and Lightning variants, the `flux` subfolder contains basic FLUX workflows, `qwen_flux` contains the current FLUX.1 / FLUX.2 Klein / Qwen example set, and `resources/workflow_png` contains PNG previews without embedded workflow JSON.
+The nine standard workflows and three [Qwen speed-patch examples](../example_workflows) appear under **sdmlx** in the ComfyUI template browser. The [model setup guide](MODEL_SETUP.md) lists the required files for each template.
 
 ## Loaders And Memory Assist
 
@@ -19,7 +19,7 @@ Example workflows are shipped with the node suite in `resources/workflows`. The 
 
 ## Speed Patches
 
-Speed patches are MLX-converted SDXL speed LoRAs. They live in the sampler as first-class speed options because they are usually used like part of the sampling setup, not like a creative style LoRA.
+Speed patches are acceleration recipes grouped by model family. The list can use the connected model package to show the relevant choices. SDXL offers converted speed LoRAs. They live in the sampler as first-class speed options because they are usually used like part of the sampling setup, not like a creative style LoRA.
 
 They can reduce step counts dramatically, for example with DMD2, Lightning, LCM or Hyper-SD style workflows. Use the settings recommended by the patch or the model author as the starting point.
 
@@ -273,3 +273,24 @@ The sampler `preview` toggle can help decide early whether a run is going in the
 SDMLX follows ComfyUI's global preview setting instead of forcing a specific preview method. If ComfyUI is set to no previews, the SDMLX toggle will not override that. If ComfyUI is set to TAESD or another preview mode, SDMLX uses that mode.
 
 For crop-based workflows, preview modes can focus on the crop area instead of the whole image.
+
+## MOSS Image
+
+Select a supported MOSS checkpoint in the ordinary SDMLX checkpoint loader. The importer recognizes supported dense sources including FP16, metadata-scaled FP8 and supported packed ConvRot variants. Import reconstructs the weights for a dense MLX package. A checkpoint's merge or distillation recipe still determines how it should be sampled.
+
+The MOSS default is the small FLUX.2 VAE. For an alternate decode, select the compatible full FLUX.2 HDR file in **SDMLX VAE Loader** and connect that VAE to the MOSS workflow. Both decoders use the same packed latent and run in FP32. The full HDR decoder was compared with native Comfy FP32 on one saved 1024 × 1024 latent. The mean absolute RGB difference was 0.000000201. The normal loader and MOSS sampler pairing were also checked on the M5. The training worker has its own small-VAE contract.
+
+The [MOSS standard workflows](../example_workflows) cover SFT and DMD8. Additional supported node functions include:
+
+- SFT masked sampling and the Inpaint Detailer for cropped repairs. The Base AnyPaint example uses its matching adapter and reference conditioning.
+- Layout controls for two characters and regional LoRA application for assigning different adapters to their regions.
+- Hires Fix with a full second sampling pass and either full or tiled VAE decode. The existing-image example can obtain its prompt from OrcaRouter.
+- The SFT Distill speed-patch menu uses the compensated four-step adapter. The sampler also accepts a different step count or solver/schedule choice.
+
+## Qwen Image 2.1 and shared components
+
+The Qwen 2.1 package refers to the external text encoder and VAE. The official Comfy BF16 single files can be reused between packages. Workflows can use the package references directly. Model and text encoder residency help repeated runs. Reference features can be reused when their inputs match. At CFG 1 the unnecessary negative-prompt branch can be omitted.
+
+The Qwen sampler accepts external sigmas, including the existing ManualSigmas node for a turbo merge. The three Speed Patch presets are Qwen Turbo r128 (8 steps), Pruna v0.2 (6 steps) and Pruna v0.2 upsampled (6 steps). Qwen Turbo r128 is a rank-128 extraction from the official Qwen Turbo model. See the [Qwen Inpaint Detailer](QWEN21_DETAILER.md) for crop and mask behavior.
+
+The normal file widgets retain complete paths and show the filename end in narrow nodes. Hover shows the full path. The Multi-LoRA loader preserves the canvas run shortcut after editing. LTX-2 Conditioning offers size and aspect presets, and the [LTX-2.5 runtime setup](LTX25_RUNTIME_SETUP.md) describes the Suite-owned runtime.

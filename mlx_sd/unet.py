@@ -9,10 +9,24 @@ import mlx.nn as nn
 from .config import UNetConfig
 
 
-def upsample_nearest(x, scale: int = 2):
+def upsample_nearest(x, scale: int = 2, output_size=None):
     B, H, W, C = x.shape
     x = mx.broadcast_to(x[:, :, None, :, None, :], (B, H, scale, W, scale, C))
     x = x.reshape(B, H * scale, W * scale, C)
+
+    if output_size is not None:
+        target_h, target_w = (int(value) for value in output_size)
+        if target_h == H * scale and target_w == W * scale:
+            return x
+        if target_h not in {H * scale, H * scale - 1} or target_w not in {
+            W * scale,
+            W * scale - 1,
+        }:
+            raise ValueError(
+                "SDMLX SDXL UNet received an invalid dynamic upsample target: "
+                f"source={H}x{W}, scale={scale}, target={target_h}x{target_w}."
+            )
+        x = x[:, :target_h, :target_w, :]
 
     return x
 
@@ -261,7 +275,10 @@ class UNetBlock2D(nn.Module):
             output_states.append(x)
 
         if "upsample" in self:
-            x = self.upsample(upsample_nearest(x))
+            output_size = None
+            if residual_hidden_states:
+                output_size = residual_hidden_states[-1].shape[1:3]
+            x = self.upsample(upsample_nearest(x, output_size=output_size))
             output_states.append(x)
 
         return x, output_states

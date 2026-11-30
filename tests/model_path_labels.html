@@ -1,0 +1,61 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Testing loader path labels</title>
+<style>
+  body { font: 16px monospace; }
+  .lg-node { width: 220px; }
+  .lg-node button > span, .lg-node [role=combobox] { display: block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  button { display:block; width:100%; font:inherit; }
+</style>
+<div class="lg-node" data-node-id="42">
+  <button data-testid="widget-select-default-trigger" aria-label="ckpt_name"><span></span></button>
+  <span data-pc-section="label" role="combobox" aria-label="vae_name"></span>
+  <div data-testid="node-widget">
+    <div data-testid="widget-layout-field-label">image</div>
+    <button><span class="truncate"><span></span></span><i class="icon-[lucide--chevron-down]"></i></button>
+    <label><input type="file"></label>
+  </div>
+</div>
+<script type="module">
+import { withFileMenu, markCanvasFileMenu } from "../web/js/lib/selected_file.js";
+Object.assign(window, { withFileMenu, markCanvasFileMenu });
+import { fitWidgetText } from "../web/js/lib/path_label.js";
+window.fitWidgetText = fitWidgetText;
+const node = { type:"SDMLX_CheckpointLoader", widgets:[] };
+let extension;
+window.app = { registerExtension(e) { extension = e; }, canvas:{ graph:{ getNodeById:() => node } } };
+const source = await (await fetch("../web/js/sdmlx_model_menus.js")).text();
+await import(URL.createObjectURL(new Blob([source.replace(/^import .*\n/gm, "")], {type:"text/javascript"})));
+const wait = () => new Promise(resolve => setTimeout(resolve, 0));
+const assert = (condition, why) => { if (!condition) throw Error(why); };
+try {
+  const host = document.querySelector(".lg-node");
+  const labels = [...host.querySelectorAll("button > span, [role=combobox]")];
+  const files = ["01/archive/models/MOSS/moss-v8.safetensors", "02/archive/models/MOSS/moss-v8.safetensors", "input/reference/deep/final-image.png"];
+  for (const [i,name] of ["ckpt_name","vae_name","image"].entries()) {
+    node.widgets.push({type:"combo",name,value:files[i],options:{values:files}});
+    (labels[i].firstElementChild ?? labels[i]).textContent = files[i];
+  }
+  extension.nodeCreated(node);
+  extension.setup();
+  for (const [i,label] of labels.entries()) {
+    assert(label.title === files[i], "hover must distinguish duplicate filenames");
+    assert(getComputedStyle(label).direction === "rtl" && label.scrollWidth > label.clientWidth, "narrow");
+    assert(label.textContent === files[i], "canonical spelling");
+  }
+  host.style.width = "650px";
+  assert(labels.every(label => label.scrollWidth === label.clientWidth), "wide");
+  node.widgets[0].value = files[1];
+  labels[0].firstChild.data = files[1];
+  await wait();
+  assert(labels[0].title === files[1], "selection refresh");
+  const replacement = labels[0].parentElement.cloneNode(true);
+  replacement.firstElementChild.removeAttribute("class");
+  replacement.firstElementChild.removeAttribute("title");
+  host.replaceChild(replacement, labels[0].parentElement);
+  await wait();
+  assert(replacement.firstElementChild.title === files[1], "restored control");
+  host.style.width = "220px";
+  document.title = "PASS";
+} catch (err) { document.title = "FAIL"; document.body.append(String(err)); }
+</script>

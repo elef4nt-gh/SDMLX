@@ -1,14 +1,23 @@
+import { withFileMenu } from "./lib/selected_file.js";
+import { fitWidgetText } from "./lib/path_label.js";
 import { app } from "../../../scripts/app.js";
 import { api } from "../../../scripts/api.js";
 
 const NODE_NAME = "SDMLX_MultiLoraLoader";
 const LORA_SLOT_COUNT = 12;
+// Must match nodes.py MULTI_LORA_NONE: "None" is a label/legacy alias, not a file.
+const EMPTY_LORA_VALUE = "";
 const NONE_VALUES = new Set(["none", "None", "", null, undefined]);
 const ROW_PREFIX = "sdmlx_lora_row_";
 const STRENGTH_MIN = -4;
 const STRENGTH_MAX = 4;
 const STRENGTH_STEP = 0.05;
 const MIN_NODE_WIDTH = 300;
+const DOM_ROW_HEIGHT = 32;
+
+function hasDomWidgets(node) {
+  return typeof document !== "undefined" && typeof node.addDOMWidget === "function";
+}
 
 function customRowHeight() {
   return (globalThis.LiteGraph?.NODE_WIDGET_HEIGHT || 20) + 4;
@@ -20,6 +29,18 @@ function widgetRadius(height) {
 
 function widgetByName(node, name) {
   return node.widgets?.find((widget) => widget.name === name);
+}
+
+function redrawRack(node) {
+  // Nodes 2.0 gives each legacy row its own canvas. Invalidating the graph
+  // canvas alone does not repaint it when a hidden backing widget changes.
+  for (const row of node.sdmlxSlotRowWidgets ?? []) {
+    row?.sdmlxSync?.();
+    row?.triggerDraw?.();
+  }
+  node.sdmlxAddLoraWidget?.sdmlxSync?.();
+  node.sdmlxAddLoraWidget?.triggerDraw?.();
+  node.setDirtyCanvas?.(true, true);
 }
 
 function isInternalWidgetInput(name) {
@@ -68,6 +89,7 @@ function setWidgetVisible(widget, visible) {
     };
   }
   widget.options = widget.options || {};
+  if (widget.element) widget.element.hidden = !visible;
   if (visible) {
     widget.type = widget.sdmlxOriginal.type;
     widget.computeSize = widget.sdmlxOriginal.computeSize;
@@ -103,7 +125,8 @@ function widgetValues(widget) {
 function setWidgetValues(widget, values) {
   if (!widget || !values?.length) return;
   widget.options = widget.options || {};
-  const current = widget.value;
+  const current = NONE_VALUES.has(widget.value) ? EMPTY_LORA_VALUE : widget.value;
+  widget.value = current;
   const resolved = current && !values.includes(current) ? [...values, current] : values;
   widget.options.values = resolved;
   widget.values = resolved;
@@ -126,24 +149,211 @@ async function refreshLoraValues(node) {
   for (let index = 1; index <= LORA_SLOT_COUNT; index++) {
     setWidgetValues(widgetByName(node, `lora_${index}`), values);
   }
-  node.setDirtyCanvas?.(true, true);
+  redrawRack(node);
 }
 
-function fitText(ctx, text, maxWidth) {
-  const value = String(text ?? "");
-  if (ctx.measureText(value).width <= maxWidth) return value;
-  const suffix = "...";
-  let left = 0;
-  let right = value.length;
-  while (left < right) {
-    const mid = Math.ceil((left + right) / 2);
-    if (ctx.measureText(value.slice(0, mid) + suffix).width <= maxWidth) {
-      left = mid;
-    } else {
-      right = mid - 1;
-    }
+// Use Comfy's public DOM-widget mounting/lifecycle in both renderers. Nodes 2
+// mounts these elements directly instead of resampling a private legacy canvas.
+function installRackStyles() {
+  if (document.getElementById("sdmlx-lora-dom-style")) return;
+  const style = document.createElement("style");
+  style.id = "sdmlx-lora-dom-style";
+  style.textContent = `
+    /* Nodes 2 WidgetGrid gives DOM widgets auto tracks in a growing grid.
+       Pack only this rack's tracks at the top; excess node height stays below Add. */
+    .lg-node-widgets:has(.sdmlx-lora-dom) { align-content:start; }
+    .sdmlx-lora-dom { box-sizing:border-box; width:100%; min-width:0;
+      height:32px; min-height:32px; max-height:32px; padding:2px 0;
+      display:flex; align-items:center; gap:6px; font:12px var(--font-inter,Arial,sans-serif);
+      color:var(--component-node-foreground,var(--input-text,#ddd)); }
+    .sdmlx-lora-dom[hidden] { display:none!important; }
+    .sdmlx-lora-dom * { box-sizing:border-box; }
+    .sdmlx-lora-dom button, .sdmlx-lora-dom select, .sdmlx-lora-dom input {
+      font:inherit; color:inherit; border:0; border-radius:6px; height:28px; margin:0;
+      background:var(--component-node-widget-background,var(--comfy-input-bg,#29292c)); }
+    .sdmlx-lora-dom :focus-visible { outline:2px solid var(--p-primary-color,#7998dd); outline-offset:1px; }
+    .sdmlx-lora-dom button { cursor:pointer; padding:0; }
+    .sdmlx-lora-dom :disabled { cursor:default; opacity:.45; }
+    .sdmlx-lora-choice { position:relative; flex:1 1 0; min-width:0; }
+    .sdmlx-lora-choice select { width:100%; color:transparent; }
+    .sdmlx-lora-choice option { color:var(--component-node-foreground,var(--input-text,#ddd)); }
+    .sdmlx-lora-choice .sdmlx-path-tail { position:absolute; inset:0 22px 0 6px;
+      pointer-events:none; line-height:28px; direction:rtl; text-align:left;
+      overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+    .sdmlx-lora-choice:has(select:disabled) .sdmlx-path-tail,
+    .sdmlx-lora-dom[data-enabled="false"] .sdmlx-path-tail { opacity:.55; }
+    .sdmlx-lora-dom .sdmlx-lora-toggle { flex:0 0 28px; width:28px; height:16px;
+      border-radius:9px; background:var(--border-color,#555); position:relative; }
+    .sdmlx-lora-toggle::after { content:""; position:absolute; width:12px; height:12px;
+      top:2px; left:2px; border-radius:50%; background:#fff; }
+    .sdmlx-lora-toggle[aria-checked="true"] { background:var(--p-primary-color,#5b83c4); }
+    .sdmlx-lora-toggle[aria-checked="true"]::after { left:14px; }
+    .sdmlx-lora-dom .sdmlx-lora-strength { display:flex; flex:0 0 90px; min-width:0; gap:0; }
+    .sdmlx-lora-strength button { flex:0 0 22px; border-radius:6px 0 0 6px; }
+    .sdmlx-lora-strength button:last-child { border-radius:0 6px 6px 0; }
+    .sdmlx-lora-strength input { border-radius:0; min-width:0; width:46px; text-align:center; padding:0 2px; }
+    .sdmlx-lora-dom[data-enabled="false"] select { opacity:.55; }
+    .sdmlx-lora-dom .sdmlx-lora-add { width:100%; text-align:left; padding:0 10px; }
+  `;
+  document.head.append(style);
+}
+
+function isGraphEnter(event) {
+  return event.key === "Enter" && (event.ctrlKey || event.metaKey) && !event.isComposing;
+}
+
+function domRoot() {
+  installRackStyles();
+  const root = document.createElement("div");
+  root.className = "sdmlx-lora-dom";
+  for (const event of ["pointerdown", "pointermove", "pointerup", "dblclick"]) {
+    root.addEventListener(event, (e) => e.stopPropagation());
   }
-  return value.slice(0, left) + suffix;
+  root.addEventListener("keydown", event => {
+    if (!isGraphEnter(event)) event.stopPropagation();
+  });
+  return root;
+}
+
+function domButton(label, title) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = label;
+  button.title = title;
+  button.setAttribute("aria-label", title);
+  return button;
+}
+
+function addRackDomWidget(node, name, root, sync) {
+  const widget = node.addDOMWidget(name, "sdmlx_lora_dom", root, {
+    serialize: false, hideOnZoom: false,
+    getMinHeight: () => DOM_ROW_HEIGHT, getMaxHeight: () => DOM_ROW_HEIGHT,
+    getHeight: () => DOM_ROW_HEIGHT,
+  });
+  widget.serialize = false;
+  widget.serializeValue = () => undefined;
+  widget.sdmlxSync = sync;
+  widget.computeSize = (width) => [width, DOM_ROW_HEIGHT];
+  sync();
+  return widget;
+}
+
+function makeDomSlotRow(node, index) {
+  const root = domRoot();
+  root.title = "Right-click to remove this LoRA from the node";
+  root.addEventListener("contextmenu", event => {
+    event.preventDefault();
+    event.stopPropagation();
+    showRemoveLoraMenu(event, node, index);
+  });
+  const toggle = domButton("", `Enable LoRA ${index}`);
+  toggle.className = "sdmlx-lora-toggle";
+  toggle.setAttribute("role", "switch");
+  const select = document.createElement("select");
+  select.setAttribute("aria-label", `LoRA ${index}`);
+  const strength = document.createElement("div");
+  strength.className = "sdmlx-lora-strength";
+  const minus = domButton("−", `Decrease LoRA ${index} strength by 0.05`);
+  const plus = domButton("+", `Increase LoRA ${index} strength by 0.05`);
+  const input = document.createElement("input");
+  input.type = "text";
+  input.inputMode = "decimal";
+  input.setAttribute("aria-label", `LoRA ${index} strength`);
+  input.title = "Strength (−4 to 4); arrows: 0.05";
+  strength.append(minus, input, plus);
+  const choice = document.createElement("div");
+  choice.className = "sdmlx-lora-choice";
+  const label = document.createElement("span");
+  label.className = "sdmlx-path-tail";
+  label.setAttribute("aria-hidden", "true");
+  const path = document.createElement("bdi");
+  path.dir = "ltr";
+  label.append(path);
+  choice.append(select, label);
+  root.append(toggle, choice, strength);
+  let optionsKey;
+  const sync = () => {
+    const backing = widgetByName(node, `lora_${index}`);
+    const values = [...new Set([...widgetValues(backing), backing?.value].filter(v => v != null))];
+    const key = JSON.stringify(values);
+    if (key !== optionsKey) {
+      select.replaceChildren(...values.map(value => {
+        const option = document.createElement("option");
+        option.value = String(value);
+        option.textContent = String(value);
+        return option;
+      }));
+      optionsKey = key;
+    }
+    select.value = String(backing?.value ?? EMPTY_LORA_VALUE);
+    if (path.textContent !== select.value) path.textContent = select.value;
+    select.title = `${select.value}\nRight-click to remove this LoRA from the node`;
+    const enabled = widgetByName(node, `enabled_${index}`)?.value !== false;
+    toggle.setAttribute("aria-checked", String(enabled));
+    root.dataset.enabled = String(enabled);
+    if (document.activeElement !== input) input.value = formatStrength(Number(widgetByName(node, `strength_${index}`)?.value ?? 1));
+    for (const control of [toggle, select, input, minus, plus]) control.disabled = !globalLorasEnabled(node);
+  };
+  const step = (delta, event) => {
+    if (!globalLorasEnabled(node)) return;
+    const value = Number(widgetByName(node, `strength_${index}`)?.value ?? 1);
+    setStrengthValue(node, index, value + delta, event);
+    input.value = formatStrength(widgetByName(node, `strength_${index}`).value);
+  };
+  const commit = (event) => {
+    const value = input.value.trim().replace(",", ".");
+    if (globalLorasEnabled(node) && value !== "") setStrengthValue(node, index, value, event);
+    input.value = formatStrength(widgetByName(node, `strength_${index}`).value);
+  };
+  toggle.addEventListener("click", event => {
+    if (globalLorasEnabled(node)) setEnabledValue(node, index, widgetByName(node, `enabled_${index}`)?.value === false, event);
+  });
+  select.addEventListener("focus", () => refreshLoraValues(node));
+  // Native <select> popups bypass LiteGraph and therefore rgthree. Keep the
+  // control/layout, but use the same current ContextMenu as Add LoRA.
+  for (const type of ["pointerdown", "mousedown", "click", "keydown"]) {
+    select.addEventListener(type, event => {
+      if (!globalThis.LiteGraph?.ContextMenu || !globalLorasEnabled(node)) return;
+      if (type === "keydown") {
+        if (isGraphEnter(event) || event.isComposing) return;
+        if (!["Enter", " ", "ArrowDown", "ArrowUp"].includes(event.key)) return;
+      } else if (event.button !== 0 || event.ctrlKey) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (type === "pointerdown" || type === "mousedown" || event.repeat) return;
+      select.focus();
+      const rect = select.getBoundingClientRect();
+      const menuEvent = type === "keydown" || event.detail === 0
+        ? new MouseEvent("click", { clientX: rect.left, clientY: rect.bottom, view: window })
+        : event;
+      void showLoraChooser(menuEvent, node, index, select);
+    });
+  }
+  select.addEventListener("change", event => {
+    if (globalLorasEnabled(node)) setLoraValue(node, index, select.value, event);
+  });
+  minus.addEventListener("click", event => step(-STRENGTH_STEP, event));
+  plus.addEventListener("click", event => step(STRENGTH_STEP, event));
+  input.addEventListener("change", commit);
+  input.addEventListener("blur", commit);
+  input.addEventListener("keydown", event => {
+    if (event.isComposing) return;
+    if (isGraphEnter(event)) {
+      // The queue serializes the backing widget before the normal blur event.
+      commit(event);
+    } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+      event.preventDefault();
+      commit(event);
+      step(event.key === "ArrowUp" ? STRENGTH_STEP : -STRENGTH_STEP, event);
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      input.blur();
+    } else if (event.key === "Escape") {
+      input.value = formatStrength(widgetByName(node, `strength_${index}`).value);
+      input.blur();
+    }
+  });
+  return addRackDomWidget(node, `${ROW_PREFIX}${index}`, root, sync);
 }
 
 function roundedRect(ctx, x, y, width, height, radius) {
@@ -204,9 +414,25 @@ function drawStepperArrow(ctx, tipX, y, height, direction, disabled = false) {
 function setLoraValue(node, index, value, event) {
   const widget = widgetByName(node, `lora_${index}`);
   if (!widget) return;
-  widget.value = value;
-  widget.callback?.(value, app.canvas, node, undefined, event);
+  widget.value = NONE_VALUES.has(value) ? EMPTY_LORA_VALUE : value;
+  widget.callback?.(widget.value, app.canvas, node, undefined, event);
   updateMultiLoraNode(node, true);
+}
+
+function showRemoveLoraMenu(event, node, index) {
+  if (!globalThis.LiteGraph?.ContextMenu || !isLoraSelected(node, index)) return;
+  new LiteGraph.ContextMenu([{
+    content: "Remove LoRA",
+    disabled: !globalLorasEnabled(node),
+    callback: () => {
+      if (globalLorasEnabled(node)) setLoraValue(node, index, EMPTY_LORA_VALUE, event);
+    },
+  }], {
+    event,
+    title: "LoRA",
+    className: "dark",
+    scale: Math.max(1, app.canvas?.ds?.scale ?? 1),
+  });
 }
 
 function setEnabledValue(node, index, value, event) {
@@ -214,7 +440,7 @@ function setEnabledValue(node, index, value, event) {
   if (!widget) return;
   widget.value = !!value;
   widget.callback?.(widget.value, app.canvas, node, undefined, event);
-  node.setDirtyCanvas?.(true, true);
+  redrawRack(node);
 }
 
 function setStrengthValue(node, index, value, event) {
@@ -224,27 +450,33 @@ function setStrengthValue(node, index, value, event) {
   if (!Number.isFinite(next)) return;
   widget.value = next;
   widget.callback?.(next, app.canvas, node, undefined, event);
-  node.setDirtyCanvas?.(true, true);
+  redrawRack(node);
 }
 
-async function showLoraChooser(event, node, index) {
+async function showLoraChooser(event, node, index, anchor) {
+  const graph = node.graph;
+  const activeGraph = app.canvas?.graph;
+  const available = () => globalLorasEnabled(node) && node.graph === graph
+    && app.canvas?.graph === activeGraph && (!anchor || anchor.isConnected);
+  if (!available()) return;
   await refreshLoraValues(node);
+  if (!available()) return;
   const widget = widgetByName(node, `lora_${index}`);
   const values = widgetValues(widget);
   if (!widget || !values.length || !globalThis.LiteGraph?.ContextMenu) return;
   const scale = Math.max(1, app.canvas?.ds?.scale ?? 1);
-  new LiteGraph.ContextMenu(values, {
+  withFileMenu(document, widget.value, () => new LiteGraph.ContextMenu(values, {
     event,
     title: "Choose LoRA",
     className: "dark",
     scale,
     callback: (value) => {
-      if (value == null) return;
+      if (value == null || !available()) return;
       const next = typeof value === "object" ? (value.value ?? value.content) : value;
-      if (next == null) return;
+      if (next == null || !widgetValues(widget).includes(String(next))) return;
       setLoraValue(node, index, String(next), event);
     },
-  });
+  }));
 }
 
 function nextAvailableSlot(node) {
@@ -272,6 +504,10 @@ function globalLorasEnabled(node) {
 
 function drawSlotRow(ctx, node, index, width, posY, height, rowWidget) {
   rowWidget.sdmlxLastY = posY;
+  // Nodes2 draws in a private HiDPI canvas, with a zoom-dependent width.
+  // Remember the actual draw transform so hit testing uses that same space.
+  rowWidget.sdmlxPointerSurface = ctx.canvas && ctx.getTransform
+    ? { canvas: ctx.canvas, transform: ctx.getTransform() } : null;
   const loraWidget = widgetByName(node, `lora_${index}`);
   const enabledWidget = widgetByName(node, `enabled_${index}`);
   const strengthWidget = widgetByName(node, `strength_${index}`);
@@ -311,7 +547,8 @@ function drawSlotRow(ctx, node, index, width, posY, height, rowWidget) {
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
   const label = selected ? loraWidget.value : "choose lora";
-  ctx.fillText(fitText(ctx, label, loraW), loraX, rowY + rowH / 2);
+  rowWidget.tooltip = selected ? label : undefined;
+  ctx.fillText(fitWidgetText(ctx, label, loraW), loraX, rowY + rowH / 2);
 
   rowWidget.sdmlxBounds = {
     toggle: [toggleX, rowY, toggleW, rowH],
@@ -349,6 +586,7 @@ function pointInBounds(pos, bounds) {
 
 function handleSlotRowMouse(event, pos, node, index, rowWidget) {
   if (event.type !== "pointerdown") return false;
+  pos = rowPointerPosition(event, pos, rowWidget);
   const bounds = rowWidget.sdmlxBounds ?? {};
   if (!globalLorasEnabled(node)) {
     return pointInBounds(pos, bounds.toggle)
@@ -394,6 +632,21 @@ function handleSlotRowMouse(event, pos, node, index, rowWidget) {
   return false;
 }
 
+function rowPointerPosition(event, fallback, rowWidget) {
+  const surface = rowWidget.sdmlxPointerSurface;
+  const canvas = surface?.canvas;
+  // Classic LiteGraph already supplies correct node-relative coordinates.
+  if (!canvas || canvas === app.canvas?.canvas || event.target !== canvas
+      || !Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) return fallback;
+  const rect = canvas.getBoundingClientRect?.();
+  const m = surface.transform;
+  const determinant = m.a * m.d - m.b * m.c;
+  if (!rect?.width || !rect.height || !Number.isFinite(determinant) || !determinant) return fallback;
+  const x = (event.clientX - rect.left) * canvas.width / rect.width - m.e;
+  const y = (event.clientY - rect.top) * canvas.height / rect.height - m.f;
+  return [(m.d * x - m.c * y) / determinant, (m.a * y - m.b * x) / determinant];
+}
+
 function makeSlotRowWidget(index) {
   return {
     name: `${ROW_PREFIX}${index}`,
@@ -417,12 +670,12 @@ function makeSlotRowWidget(index) {
 }
 
 function ensureSlotRows(node) {
-  if (!node.addCustomWidget) return false;
+  if (!node.addCustomWidget && !hasDomWidgets(node)) return false;
   node.sdmlxSlotRowWidgets ??= [];
   for (let index = 1; index <= LORA_SLOT_COUNT; index++) {
     if (node.sdmlxSlotRowWidgets[index]) continue;
-    const rowWidget = makeSlotRowWidget(index);
-    node.addCustomWidget(rowWidget);
+    const rowWidget = hasDomWidgets(node) ? makeDomSlotRow(node, index) : makeSlotRowWidget(index);
+    if (!hasDomWidgets(node)) node.addCustomWidget(rowWidget);
     node.sdmlxSlotRowWidgets[index] = rowWidget;
   }
   return true;
@@ -450,12 +703,12 @@ function rackRowCount(node) {
   for (let index = 1; index <= visibleSlots; index++) {
     if (isLoraSelected(node, index)) rows += 1;
   }
-  if (visibleSlots < LORA_SLOT_COUNT) rows += 1;
+  if (nextAvailableSlot(node) !== null) rows += 1;
   return Math.max(1, rows);
 }
 
 function compactHeight(node) {
-  const rowHeight = customRowHeight();
+  const rowHeight = hasDomWidgets(node) ? DOM_ROW_HEIGHT : customRowHeight();
   return Math.max(70, 46 + rackRowCount(node) * (rowHeight + 4));
 }
 
@@ -463,8 +716,8 @@ function minimumSize(node) {
   return [MIN_NODE_WIDTH, compactHeight(node)];
 }
 
-function maximumUsefulHeight() {
-  const rowHeight = customRowHeight();
+function maximumUsefulHeight(node) {
+  const rowHeight = hasDomWidgets(node) ? DOM_ROW_HEIGHT : customRowHeight();
   return Math.max(70, 46 + LORA_SLOT_COUNT * (rowHeight + 4));
 }
 
@@ -481,7 +734,7 @@ function restoreConfiguredSize(node, size) {
   const contentSize = minimumSize(node);
   const width = Math.max(MIN_NODE_WIDTH, size?.[0] ?? node.size?.[0] ?? contentSize[0]);
   const configuredHeight = Number(size?.[1]);
-  const maxReasonableHeight = maximumUsefulHeight() + 160;
+  const maxReasonableHeight = maximumUsefulHeight(node) + 160;
   const height = Number.isFinite(configuredHeight) && configuredHeight <= maxReasonableHeight
     ? Math.max(contentSize[1], configuredHeight)
     : contentSize[1];
@@ -501,6 +754,17 @@ function compactNodeSize(node, forceMinimumWidth = false) {
 function ensureAddButton(node) {
   if (node.sdmlxAddLoraWidget) return;
   const onClick = (event) => addLoraAndChoose(event, node);
+  if (hasDomWidgets(node)) {
+    const root = domRoot();
+    const button = domButton("+  add lora", "Add LoRA");
+    button.className = "sdmlx-lora-add";
+    button.addEventListener("click", onClick);
+    root.append(button);
+    node.sdmlxAddLoraWidget = addRackDomWidget(node, "sdmlx_add_lora", root, () => {
+      button.disabled = !globalLorasEnabled(node);
+    });
+    return;
+  }
   if (node.addCustomWidget) {
     const button = {
       name: "sdmlx_add_lora",
@@ -585,7 +849,7 @@ function updateLoraWidgets(node) {
 
   ensureAddButton(node);
   orderCustomWidgets(node);
-  setWidgetVisible(node.sdmlxAddLoraWidget, visibleSlots < LORA_SLOT_COUNT);
+  setWidgetVisible(node.sdmlxAddLoraWidget, nextAvailableSlot(node) !== null);
 }
 
 function hookLoraWidgetCallbacks(node) {
@@ -613,11 +877,18 @@ function hookLoraWidgetCallbacks(node) {
 }
 
 function updateMultiLoraNode(node, resize = false, forceMinimumWidth = false) {
+  // Repair saved values synchronously, including hidden slots. Comfy validates
+  // every combo before execution, even if its row is hidden or disabled.
+  for (let index = 1; index <= LORA_SLOT_COUNT; index++) {
+    const widget = widgetByName(node, `lora_${index}`);
+    if (widget && NONE_VALUES.has(widget.value)) widget.value = EMPTY_LORA_VALUE;
+  }
   removeWidgetInputSockets(node);
   updateLoraWidgets(node);
   if (resize) {
     compactNodeSize(node, forceMinimumWidth);
   }
+  redrawRack(node);
 }
 
 function stabilize(node, resize = false, forceMinimumWidth = false) {

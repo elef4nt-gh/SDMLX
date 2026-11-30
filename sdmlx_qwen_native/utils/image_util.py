@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+from os import PathLike
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -10,7 +11,6 @@ import numpy as np
 import piexif
 import PIL.Image
 import PIL.ImageDraw
-from PIL._typing import StrOrBytesPath
 
 from sdmlx_qwen_native.models.common.config.config import Config
 from sdmlx_qwen_native.utils.box_values import AbsoluteBoxValues, BoxValues
@@ -161,7 +161,7 @@ class ImageUtil:
         return array
 
     @staticmethod
-    def load_image(image_or_path: PIL.Image.Image | StrOrBytesPath) -> PIL.Image.Image:
+    def load_image(image_or_path: PIL.Image.Image | str | bytes | PathLike[str] | PathLike[bytes]) -> PIL.Image.Image:
         if isinstance(image_or_path, PIL.Image.Image):
             return image_or_path.convert("RGB")
         else:

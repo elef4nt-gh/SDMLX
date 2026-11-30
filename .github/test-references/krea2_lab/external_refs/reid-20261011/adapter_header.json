@@ -1,0 +1,5650 @@
+{
+  "repository": "yijunwang2/krea2-reid",
+  "revision": "121fb0183944f1befeb712d92e9ca07d0e282088",
+  "filename": "krea2_reid_rank32.safetensors",
+  "header": {
+    "__metadata__": {
+      "sshs_legacy_hash": "87edfbe7",
+      "sshs_model_hash": "5b6e21ade48e5c0a3bdbdb03e3e5a0fc60ea9f3b85a6226393f937d997e09055",
+      "ss_output_name": "identity_rank32_v1",
+      "ss_base_model_version": "krea2",
+      "version": "1.1-accum1-to25600",
+      "name": "identity_rank32_v1",
+      "format": "pt",
+      "software": "{\"name\": \"ai-toolkit\", \"repo\": \"https://github.com/ostris/ai-toolkit\", \"version\": \"0.10.22\"}",
+      "training_info": "{\"step\": 25600, \"epoch\": 12}"
+    },
+    "diffusion_model.blocks.0.attn.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        0,
+        393216
+      ]
+    },
+    "diffusion_model.blocks.0.attn.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        393216,
+        786432
+      ]
+    },
+    "diffusion_model.blocks.0.attn.wk.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        786432,
+        1179648
+      ]
+    },
+    "diffusion_model.blocks.0.attn.wk.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        1179648,
+        1277952
+      ]
+    },
+    "diffusion_model.blocks.0.attn.wo.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        1277952,
+        1671168
+      ]
+    },
+    "diffusion_model.blocks.0.attn.wo.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        1671168,
+        2064384
+      ]
+    },
+    "diffusion_model.blocks.0.attn.wq.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        2064384,
+        2457600
+      ]
+    },
+    "diffusion_model.blocks.0.attn.wq.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        2457600,
+        2850816
+      ]
+    },
+    "diffusion_model.blocks.0.attn.wv.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        2850816,
+        3244032
+      ]
+    },
+    "diffusion_model.blocks.0.attn.wv.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        3244032,
+        3342336
+      ]
+    },
+    "diffusion_model.blocks.0.mlp.down.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        16384
+      ],
+      "data_offsets": [
+        3342336,
+        4390912
+      ]
+    },
+    "diffusion_model.blocks.0.mlp.down.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        4390912,
+        4784128
+      ]
+    },
+    "diffusion_model.blocks.0.mlp.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        4784128,
+        5177344
+      ]
+    },
+    "diffusion_model.blocks.0.mlp.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        5177344,
+        6225920
+      ]
+    },
+    "diffusion_model.blocks.0.mlp.up.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        6225920,
+        6619136
+      ]
+    },
+    "diffusion_model.blocks.0.mlp.up.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        6619136,
+        7667712
+      ]
+    },
+    "diffusion_model.blocks.1.attn.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        7667712,
+        8060928
+      ]
+    },
+    "diffusion_model.blocks.1.attn.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        8060928,
+        8454144
+      ]
+    },
+    "diffusion_model.blocks.1.attn.wk.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        8454144,
+        8847360
+      ]
+    },
+    "diffusion_model.blocks.1.attn.wk.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        8847360,
+        8945664
+      ]
+    },
+    "diffusion_model.blocks.1.attn.wo.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        8945664,
+        9338880
+      ]
+    },
+    "diffusion_model.blocks.1.attn.wo.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        9338880,
+        9732096
+      ]
+    },
+    "diffusion_model.blocks.1.attn.wq.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        9732096,
+        10125312
+      ]
+    },
+    "diffusion_model.blocks.1.attn.wq.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        10125312,
+        10518528
+      ]
+    },
+    "diffusion_model.blocks.1.attn.wv.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        10518528,
+        10911744
+      ]
+    },
+    "diffusion_model.blocks.1.attn.wv.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        10911744,
+        11010048
+      ]
+    },
+    "diffusion_model.blocks.1.mlp.down.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        16384
+      ],
+      "data_offsets": [
+        11010048,
+        12058624
+      ]
+    },
+    "diffusion_model.blocks.1.mlp.down.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        12058624,
+        12451840
+      ]
+    },
+    "diffusion_model.blocks.1.mlp.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        12451840,
+        12845056
+      ]
+    },
+    "diffusion_model.blocks.1.mlp.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        12845056,
+        13893632
+      ]
+    },
+    "diffusion_model.blocks.1.mlp.up.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        13893632,
+        14286848
+      ]
+    },
+    "diffusion_model.blocks.1.mlp.up.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        14286848,
+        15335424
+      ]
+    },
+    "diffusion_model.blocks.10.attn.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        15335424,
+        15728640
+      ]
+    },
+    "diffusion_model.blocks.10.attn.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        15728640,
+        16121856
+      ]
+    },
+    "diffusion_model.blocks.10.attn.wk.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        16121856,
+        16515072
+      ]
+    },
+    "diffusion_model.blocks.10.attn.wk.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        16515072,
+        16613376
+      ]
+    },
+    "diffusion_model.blocks.10.attn.wo.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        16613376,
+        17006592
+      ]
+    },
+    "diffusion_model.blocks.10.attn.wo.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        17006592,
+        17399808
+      ]
+    },
+    "diffusion_model.blocks.10.attn.wq.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        17399808,
+        17793024
+      ]
+    },
+    "diffusion_model.blocks.10.attn.wq.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        17793024,
+        18186240
+      ]
+    },
+    "diffusion_model.blocks.10.attn.wv.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        18186240,
+        18579456
+      ]
+    },
+    "diffusion_model.blocks.10.attn.wv.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        18579456,
+        18677760
+      ]
+    },
+    "diffusion_model.blocks.10.mlp.down.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        16384
+      ],
+      "data_offsets": [
+        18677760,
+        19726336
+      ]
+    },
+    "diffusion_model.blocks.10.mlp.down.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        19726336,
+        20119552
+      ]
+    },
+    "diffusion_model.blocks.10.mlp.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        20119552,
+        20512768
+      ]
+    },
+    "diffusion_model.blocks.10.mlp.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        20512768,
+        21561344
+      ]
+    },
+    "diffusion_model.blocks.10.mlp.up.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        21561344,
+        21954560
+      ]
+    },
+    "diffusion_model.blocks.10.mlp.up.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        21954560,
+        23003136
+      ]
+    },
+    "diffusion_model.blocks.11.attn.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        23003136,
+        23396352
+      ]
+    },
+    "diffusion_model.blocks.11.attn.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        23396352,
+        23789568
+      ]
+    },
+    "diffusion_model.blocks.11.attn.wk.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        23789568,
+        24182784
+      ]
+    },
+    "diffusion_model.blocks.11.attn.wk.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        24182784,
+        24281088
+      ]
+    },
+    "diffusion_model.blocks.11.attn.wo.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        24281088,
+        24674304
+      ]
+    },
+    "diffusion_model.blocks.11.attn.wo.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        24674304,
+        25067520
+      ]
+    },
+    "diffusion_model.blocks.11.attn.wq.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        25067520,
+        25460736
+      ]
+    },
+    "diffusion_model.blocks.11.attn.wq.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        25460736,
+        25853952
+      ]
+    },
+    "diffusion_model.blocks.11.attn.wv.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        25853952,
+        26247168
+      ]
+    },
+    "diffusion_model.blocks.11.attn.wv.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        26247168,
+        26345472
+      ]
+    },
+    "diffusion_model.blocks.11.mlp.down.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        16384
+      ],
+      "data_offsets": [
+        26345472,
+        27394048
+      ]
+    },
+    "diffusion_model.blocks.11.mlp.down.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        27394048,
+        27787264
+      ]
+    },
+    "diffusion_model.blocks.11.mlp.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        27787264,
+        28180480
+      ]
+    },
+    "diffusion_model.blocks.11.mlp.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        28180480,
+        29229056
+      ]
+    },
+    "diffusion_model.blocks.11.mlp.up.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        29229056,
+        29622272
+      ]
+    },
+    "diffusion_model.blocks.11.mlp.up.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        29622272,
+        30670848
+      ]
+    },
+    "diffusion_model.blocks.12.attn.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        30670848,
+        31064064
+      ]
+    },
+    "diffusion_model.blocks.12.attn.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        31064064,
+        31457280
+      ]
+    },
+    "diffusion_model.blocks.12.attn.wk.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        31457280,
+        31850496
+      ]
+    },
+    "diffusion_model.blocks.12.attn.wk.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        31850496,
+        31948800
+      ]
+    },
+    "diffusion_model.blocks.12.attn.wo.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        31948800,
+        32342016
+      ]
+    },
+    "diffusion_model.blocks.12.attn.wo.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        32342016,
+        32735232
+      ]
+    },
+    "diffusion_model.blocks.12.attn.wq.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        32735232,
+        33128448
+      ]
+    },
+    "diffusion_model.blocks.12.attn.wq.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        33128448,
+        33521664
+      ]
+    },
+    "diffusion_model.blocks.12.attn.wv.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        33521664,
+        33914880
+      ]
+    },
+    "diffusion_model.blocks.12.attn.wv.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        33914880,
+        34013184
+      ]
+    },
+    "diffusion_model.blocks.12.mlp.down.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        16384
+      ],
+      "data_offsets": [
+        34013184,
+        35061760
+      ]
+    },
+    "diffusion_model.blocks.12.mlp.down.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        35061760,
+        35454976
+      ]
+    },
+    "diffusion_model.blocks.12.mlp.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        35454976,
+        35848192
+      ]
+    },
+    "diffusion_model.blocks.12.mlp.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        35848192,
+        36896768
+      ]
+    },
+    "diffusion_model.blocks.12.mlp.up.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        36896768,
+        37289984
+      ]
+    },
+    "diffusion_model.blocks.12.mlp.up.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        37289984,
+        38338560
+      ]
+    },
+    "diffusion_model.blocks.13.attn.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        38338560,
+        38731776
+      ]
+    },
+    "diffusion_model.blocks.13.attn.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        38731776,
+        39124992
+      ]
+    },
+    "diffusion_model.blocks.13.attn.wk.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        39124992,
+        39518208
+      ]
+    },
+    "diffusion_model.blocks.13.attn.wk.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        39518208,
+        39616512
+      ]
+    },
+    "diffusion_model.blocks.13.attn.wo.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        39616512,
+        40009728
+      ]
+    },
+    "diffusion_model.blocks.13.attn.wo.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        40009728,
+        40402944
+      ]
+    },
+    "diffusion_model.blocks.13.attn.wq.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        40402944,
+        40796160
+      ]
+    },
+    "diffusion_model.blocks.13.attn.wq.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        40796160,
+        41189376
+      ]
+    },
+    "diffusion_model.blocks.13.attn.wv.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        41189376,
+        41582592
+      ]
+    },
+    "diffusion_model.blocks.13.attn.wv.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        41582592,
+        41680896
+      ]
+    },
+    "diffusion_model.blocks.13.mlp.down.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        16384
+      ],
+      "data_offsets": [
+        41680896,
+        42729472
+      ]
+    },
+    "diffusion_model.blocks.13.mlp.down.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        42729472,
+        43122688
+      ]
+    },
+    "diffusion_model.blocks.13.mlp.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        43122688,
+        43515904
+      ]
+    },
+    "diffusion_model.blocks.13.mlp.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        43515904,
+        44564480
+      ]
+    },
+    "diffusion_model.blocks.13.mlp.up.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        44564480,
+        44957696
+      ]
+    },
+    "diffusion_model.blocks.13.mlp.up.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        44957696,
+        46006272
+      ]
+    },
+    "diffusion_model.blocks.14.attn.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        46006272,
+        46399488
+      ]
+    },
+    "diffusion_model.blocks.14.attn.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        46399488,
+        46792704
+      ]
+    },
+    "diffusion_model.blocks.14.attn.wk.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        46792704,
+        47185920
+      ]
+    },
+    "diffusion_model.blocks.14.attn.wk.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        47185920,
+        47284224
+      ]
+    },
+    "diffusion_model.blocks.14.attn.wo.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        47284224,
+        47677440
+      ]
+    },
+    "diffusion_model.blocks.14.attn.wo.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        47677440,
+        48070656
+      ]
+    },
+    "diffusion_model.blocks.14.attn.wq.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        48070656,
+        48463872
+      ]
+    },
+    "diffusion_model.blocks.14.attn.wq.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        48463872,
+        48857088
+      ]
+    },
+    "diffusion_model.blocks.14.attn.wv.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        48857088,
+        49250304
+      ]
+    },
+    "diffusion_model.blocks.14.attn.wv.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        49250304,
+        49348608
+      ]
+    },
+    "diffusion_model.blocks.14.mlp.down.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        16384
+      ],
+      "data_offsets": [
+        49348608,
+        50397184
+      ]
+    },
+    "diffusion_model.blocks.14.mlp.down.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        50397184,
+        50790400
+      ]
+    },
+    "diffusion_model.blocks.14.mlp.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        50790400,
+        51183616
+      ]
+    },
+    "diffusion_model.blocks.14.mlp.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        51183616,
+        52232192
+      ]
+    },
+    "diffusion_model.blocks.14.mlp.up.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        52232192,
+        52625408
+      ]
+    },
+    "diffusion_model.blocks.14.mlp.up.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        52625408,
+        53673984
+      ]
+    },
+    "diffusion_model.blocks.15.attn.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        53673984,
+        54067200
+      ]
+    },
+    "diffusion_model.blocks.15.attn.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        54067200,
+        54460416
+      ]
+    },
+    "diffusion_model.blocks.15.attn.wk.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        54460416,
+        54853632
+      ]
+    },
+    "diffusion_model.blocks.15.attn.wk.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        54853632,
+        54951936
+      ]
+    },
+    "diffusion_model.blocks.15.attn.wo.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        54951936,
+        55345152
+      ]
+    },
+    "diffusion_model.blocks.15.attn.wo.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        55345152,
+        55738368
+      ]
+    },
+    "diffusion_model.blocks.15.attn.wq.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        55738368,
+        56131584
+      ]
+    },
+    "diffusion_model.blocks.15.attn.wq.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        56131584,
+        56524800
+      ]
+    },
+    "diffusion_model.blocks.15.attn.wv.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        56524800,
+        56918016
+      ]
+    },
+    "diffusion_model.blocks.15.attn.wv.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        56918016,
+        57016320
+      ]
+    },
+    "diffusion_model.blocks.15.mlp.down.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        16384
+      ],
+      "data_offsets": [
+        57016320,
+        58064896
+      ]
+    },
+    "diffusion_model.blocks.15.mlp.down.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        58064896,
+        58458112
+      ]
+    },
+    "diffusion_model.blocks.15.mlp.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        58458112,
+        58851328
+      ]
+    },
+    "diffusion_model.blocks.15.mlp.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        58851328,
+        59899904
+      ]
+    },
+    "diffusion_model.blocks.15.mlp.up.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        59899904,
+        60293120
+      ]
+    },
+    "diffusion_model.blocks.15.mlp.up.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        60293120,
+        61341696
+      ]
+    },
+    "diffusion_model.blocks.16.attn.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        61341696,
+        61734912
+      ]
+    },
+    "diffusion_model.blocks.16.attn.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        61734912,
+        62128128
+      ]
+    },
+    "diffusion_model.blocks.16.attn.wk.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        62128128,
+        62521344
+      ]
+    },
+    "diffusion_model.blocks.16.attn.wk.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        62521344,
+        62619648
+      ]
+    },
+    "diffusion_model.blocks.16.attn.wo.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        62619648,
+        63012864
+      ]
+    },
+    "diffusion_model.blocks.16.attn.wo.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        63012864,
+        63406080
+      ]
+    },
+    "diffusion_model.blocks.16.attn.wq.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        63406080,
+        63799296
+      ]
+    },
+    "diffusion_model.blocks.16.attn.wq.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        63799296,
+        64192512
+      ]
+    },
+    "diffusion_model.blocks.16.attn.wv.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        64192512,
+        64585728
+      ]
+    },
+    "diffusion_model.blocks.16.attn.wv.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        64585728,
+        64684032
+      ]
+    },
+    "diffusion_model.blocks.16.mlp.down.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        16384
+      ],
+      "data_offsets": [
+        64684032,
+        65732608
+      ]
+    },
+    "diffusion_model.blocks.16.mlp.down.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        65732608,
+        66125824
+      ]
+    },
+    "diffusion_model.blocks.16.mlp.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        66125824,
+        66519040
+      ]
+    },
+    "diffusion_model.blocks.16.mlp.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        66519040,
+        67567616
+      ]
+    },
+    "diffusion_model.blocks.16.mlp.up.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        67567616,
+        67960832
+      ]
+    },
+    "diffusion_model.blocks.16.mlp.up.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        67960832,
+        69009408
+      ]
+    },
+    "diffusion_model.blocks.17.attn.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        69009408,
+        69402624
+      ]
+    },
+    "diffusion_model.blocks.17.attn.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        69402624,
+        69795840
+      ]
+    },
+    "diffusion_model.blocks.17.attn.wk.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        69795840,
+        70189056
+      ]
+    },
+    "diffusion_model.blocks.17.attn.wk.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        70189056,
+        70287360
+      ]
+    },
+    "diffusion_model.blocks.17.attn.wo.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        70287360,
+        70680576
+      ]
+    },
+    "diffusion_model.blocks.17.attn.wo.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        70680576,
+        71073792
+      ]
+    },
+    "diffusion_model.blocks.17.attn.wq.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        71073792,
+        71467008
+      ]
+    },
+    "diffusion_model.blocks.17.attn.wq.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        71467008,
+        71860224
+      ]
+    },
+    "diffusion_model.blocks.17.attn.wv.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        71860224,
+        72253440
+      ]
+    },
+    "diffusion_model.blocks.17.attn.wv.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        72253440,
+        72351744
+      ]
+    },
+    "diffusion_model.blocks.17.mlp.down.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        16384
+      ],
+      "data_offsets": [
+        72351744,
+        73400320
+      ]
+    },
+    "diffusion_model.blocks.17.mlp.down.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        73400320,
+        73793536
+      ]
+    },
+    "diffusion_model.blocks.17.mlp.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        73793536,
+        74186752
+      ]
+    },
+    "diffusion_model.blocks.17.mlp.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        74186752,
+        75235328
+      ]
+    },
+    "diffusion_model.blocks.17.mlp.up.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        75235328,
+        75628544
+      ]
+    },
+    "diffusion_model.blocks.17.mlp.up.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        75628544,
+        76677120
+      ]
+    },
+    "diffusion_model.blocks.18.attn.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        76677120,
+        77070336
+      ]
+    },
+    "diffusion_model.blocks.18.attn.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        77070336,
+        77463552
+      ]
+    },
+    "diffusion_model.blocks.18.attn.wk.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        77463552,
+        77856768
+      ]
+    },
+    "diffusion_model.blocks.18.attn.wk.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        77856768,
+        77955072
+      ]
+    },
+    "diffusion_model.blocks.18.attn.wo.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        77955072,
+        78348288
+      ]
+    },
+    "diffusion_model.blocks.18.attn.wo.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        78348288,
+        78741504
+      ]
+    },
+    "diffusion_model.blocks.18.attn.wq.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        78741504,
+        79134720
+      ]
+    },
+    "diffusion_model.blocks.18.attn.wq.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        79134720,
+        79527936
+      ]
+    },
+    "diffusion_model.blocks.18.attn.wv.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        79527936,
+        79921152
+      ]
+    },
+    "diffusion_model.blocks.18.attn.wv.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        79921152,
+        80019456
+      ]
+    },
+    "diffusion_model.blocks.18.mlp.down.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        16384
+      ],
+      "data_offsets": [
+        80019456,
+        81068032
+      ]
+    },
+    "diffusion_model.blocks.18.mlp.down.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        81068032,
+        81461248
+      ]
+    },
+    "diffusion_model.blocks.18.mlp.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        81461248,
+        81854464
+      ]
+    },
+    "diffusion_model.blocks.18.mlp.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        81854464,
+        82903040
+      ]
+    },
+    "diffusion_model.blocks.18.mlp.up.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        82903040,
+        83296256
+      ]
+    },
+    "diffusion_model.blocks.18.mlp.up.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        83296256,
+        84344832
+      ]
+    },
+    "diffusion_model.blocks.19.attn.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        84344832,
+        84738048
+      ]
+    },
+    "diffusion_model.blocks.19.attn.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        84738048,
+        85131264
+      ]
+    },
+    "diffusion_model.blocks.19.attn.wk.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        85131264,
+        85524480
+      ]
+    },
+    "diffusion_model.blocks.19.attn.wk.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        85524480,
+        85622784
+      ]
+    },
+    "diffusion_model.blocks.19.attn.wo.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        85622784,
+        86016000
+      ]
+    },
+    "diffusion_model.blocks.19.attn.wo.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        86016000,
+        86409216
+      ]
+    },
+    "diffusion_model.blocks.19.attn.wq.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        86409216,
+        86802432
+      ]
+    },
+    "diffusion_model.blocks.19.attn.wq.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        86802432,
+        87195648
+      ]
+    },
+    "diffusion_model.blocks.19.attn.wv.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        87195648,
+        87588864
+      ]
+    },
+    "diffusion_model.blocks.19.attn.wv.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        87588864,
+        87687168
+      ]
+    },
+    "diffusion_model.blocks.19.mlp.down.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        16384
+      ],
+      "data_offsets": [
+        87687168,
+        88735744
+      ]
+    },
+    "diffusion_model.blocks.19.mlp.down.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        88735744,
+        89128960
+      ]
+    },
+    "diffusion_model.blocks.19.mlp.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        89128960,
+        89522176
+      ]
+    },
+    "diffusion_model.blocks.19.mlp.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        89522176,
+        90570752
+      ]
+    },
+    "diffusion_model.blocks.19.mlp.up.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        90570752,
+        90963968
+      ]
+    },
+    "diffusion_model.blocks.19.mlp.up.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        90963968,
+        92012544
+      ]
+    },
+    "diffusion_model.blocks.2.attn.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        92012544,
+        92405760
+      ]
+    },
+    "diffusion_model.blocks.2.attn.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        92405760,
+        92798976
+      ]
+    },
+    "diffusion_model.blocks.2.attn.wk.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        92798976,
+        93192192
+      ]
+    },
+    "diffusion_model.blocks.2.attn.wk.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        93192192,
+        93290496
+      ]
+    },
+    "diffusion_model.blocks.2.attn.wo.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        93290496,
+        93683712
+      ]
+    },
+    "diffusion_model.blocks.2.attn.wo.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        93683712,
+        94076928
+      ]
+    },
+    "diffusion_model.blocks.2.attn.wq.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        94076928,
+        94470144
+      ]
+    },
+    "diffusion_model.blocks.2.attn.wq.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        94470144,
+        94863360
+      ]
+    },
+    "diffusion_model.blocks.2.attn.wv.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        94863360,
+        95256576
+      ]
+    },
+    "diffusion_model.blocks.2.attn.wv.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        95256576,
+        95354880
+      ]
+    },
+    "diffusion_model.blocks.2.mlp.down.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        16384
+      ],
+      "data_offsets": [
+        95354880,
+        96403456
+      ]
+    },
+    "diffusion_model.blocks.2.mlp.down.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        96403456,
+        96796672
+      ]
+    },
+    "diffusion_model.blocks.2.mlp.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        96796672,
+        97189888
+      ]
+    },
+    "diffusion_model.blocks.2.mlp.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        97189888,
+        98238464
+      ]
+    },
+    "diffusion_model.blocks.2.mlp.up.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        98238464,
+        98631680
+      ]
+    },
+    "diffusion_model.blocks.2.mlp.up.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        98631680,
+        99680256
+      ]
+    },
+    "diffusion_model.blocks.20.attn.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        99680256,
+        100073472
+      ]
+    },
+    "diffusion_model.blocks.20.attn.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        100073472,
+        100466688
+      ]
+    },
+    "diffusion_model.blocks.20.attn.wk.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        100466688,
+        100859904
+      ]
+    },
+    "diffusion_model.blocks.20.attn.wk.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        100859904,
+        100958208
+      ]
+    },
+    "diffusion_model.blocks.20.attn.wo.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        100958208,
+        101351424
+      ]
+    },
+    "diffusion_model.blocks.20.attn.wo.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        101351424,
+        101744640
+      ]
+    },
+    "diffusion_model.blocks.20.attn.wq.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        101744640,
+        102137856
+      ]
+    },
+    "diffusion_model.blocks.20.attn.wq.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        102137856,
+        102531072
+      ]
+    },
+    "diffusion_model.blocks.20.attn.wv.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        102531072,
+        102924288
+      ]
+    },
+    "diffusion_model.blocks.20.attn.wv.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        102924288,
+        103022592
+      ]
+    },
+    "diffusion_model.blocks.20.mlp.down.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        16384
+      ],
+      "data_offsets": [
+        103022592,
+        104071168
+      ]
+    },
+    "diffusion_model.blocks.20.mlp.down.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        104071168,
+        104464384
+      ]
+    },
+    "diffusion_model.blocks.20.mlp.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        104464384,
+        104857600
+      ]
+    },
+    "diffusion_model.blocks.20.mlp.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        104857600,
+        105906176
+      ]
+    },
+    "diffusion_model.blocks.20.mlp.up.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        105906176,
+        106299392
+      ]
+    },
+    "diffusion_model.blocks.20.mlp.up.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        106299392,
+        107347968
+      ]
+    },
+    "diffusion_model.blocks.21.attn.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        107347968,
+        107741184
+      ]
+    },
+    "diffusion_model.blocks.21.attn.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        107741184,
+        108134400
+      ]
+    },
+    "diffusion_model.blocks.21.attn.wk.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        108134400,
+        108527616
+      ]
+    },
+    "diffusion_model.blocks.21.attn.wk.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        108527616,
+        108625920
+      ]
+    },
+    "diffusion_model.blocks.21.attn.wo.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        108625920,
+        109019136
+      ]
+    },
+    "diffusion_model.blocks.21.attn.wo.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        109019136,
+        109412352
+      ]
+    },
+    "diffusion_model.blocks.21.attn.wq.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        109412352,
+        109805568
+      ]
+    },
+    "diffusion_model.blocks.21.attn.wq.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        109805568,
+        110198784
+      ]
+    },
+    "diffusion_model.blocks.21.attn.wv.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        110198784,
+        110592000
+      ]
+    },
+    "diffusion_model.blocks.21.attn.wv.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        110592000,
+        110690304
+      ]
+    },
+    "diffusion_model.blocks.21.mlp.down.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        16384
+      ],
+      "data_offsets": [
+        110690304,
+        111738880
+      ]
+    },
+    "diffusion_model.blocks.21.mlp.down.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        111738880,
+        112132096
+      ]
+    },
+    "diffusion_model.blocks.21.mlp.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        112132096,
+        112525312
+      ]
+    },
+    "diffusion_model.blocks.21.mlp.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        112525312,
+        113573888
+      ]
+    },
+    "diffusion_model.blocks.21.mlp.up.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        113573888,
+        113967104
+      ]
+    },
+    "diffusion_model.blocks.21.mlp.up.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        113967104,
+        115015680
+      ]
+    },
+    "diffusion_model.blocks.22.attn.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        115015680,
+        115408896
+      ]
+    },
+    "diffusion_model.blocks.22.attn.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        115408896,
+        115802112
+      ]
+    },
+    "diffusion_model.blocks.22.attn.wk.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        115802112,
+        116195328
+      ]
+    },
+    "diffusion_model.blocks.22.attn.wk.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        116195328,
+        116293632
+      ]
+    },
+    "diffusion_model.blocks.22.attn.wo.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        116293632,
+        116686848
+      ]
+    },
+    "diffusion_model.blocks.22.attn.wo.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        116686848,
+        117080064
+      ]
+    },
+    "diffusion_model.blocks.22.attn.wq.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        117080064,
+        117473280
+      ]
+    },
+    "diffusion_model.blocks.22.attn.wq.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        117473280,
+        117866496
+      ]
+    },
+    "diffusion_model.blocks.22.attn.wv.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        117866496,
+        118259712
+      ]
+    },
+    "diffusion_model.blocks.22.attn.wv.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        118259712,
+        118358016
+      ]
+    },
+    "diffusion_model.blocks.22.mlp.down.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        16384
+      ],
+      "data_offsets": [
+        118358016,
+        119406592
+      ]
+    },
+    "diffusion_model.blocks.22.mlp.down.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        119406592,
+        119799808
+      ]
+    },
+    "diffusion_model.blocks.22.mlp.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        119799808,
+        120193024
+      ]
+    },
+    "diffusion_model.blocks.22.mlp.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        120193024,
+        121241600
+      ]
+    },
+    "diffusion_model.blocks.22.mlp.up.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        121241600,
+        121634816
+      ]
+    },
+    "diffusion_model.blocks.22.mlp.up.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        121634816,
+        122683392
+      ]
+    },
+    "diffusion_model.blocks.23.attn.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        122683392,
+        123076608
+      ]
+    },
+    "diffusion_model.blocks.23.attn.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        123076608,
+        123469824
+      ]
+    },
+    "diffusion_model.blocks.23.attn.wk.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        123469824,
+        123863040
+      ]
+    },
+    "diffusion_model.blocks.23.attn.wk.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        123863040,
+        123961344
+      ]
+    },
+    "diffusion_model.blocks.23.attn.wo.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        123961344,
+        124354560
+      ]
+    },
+    "diffusion_model.blocks.23.attn.wo.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        124354560,
+        124747776
+      ]
+    },
+    "diffusion_model.blocks.23.attn.wq.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        124747776,
+        125140992
+      ]
+    },
+    "diffusion_model.blocks.23.attn.wq.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        125140992,
+        125534208
+      ]
+    },
+    "diffusion_model.blocks.23.attn.wv.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        125534208,
+        125927424
+      ]
+    },
+    "diffusion_model.blocks.23.attn.wv.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        125927424,
+        126025728
+      ]
+    },
+    "diffusion_model.blocks.23.mlp.down.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        16384
+      ],
+      "data_offsets": [
+        126025728,
+        127074304
+      ]
+    },
+    "diffusion_model.blocks.23.mlp.down.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        127074304,
+        127467520
+      ]
+    },
+    "diffusion_model.blocks.23.mlp.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        127467520,
+        127860736
+      ]
+    },
+    "diffusion_model.blocks.23.mlp.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        127860736,
+        128909312
+      ]
+    },
+    "diffusion_model.blocks.23.mlp.up.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        128909312,
+        129302528
+      ]
+    },
+    "diffusion_model.blocks.23.mlp.up.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        129302528,
+        130351104
+      ]
+    },
+    "diffusion_model.blocks.24.attn.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        130351104,
+        130744320
+      ]
+    },
+    "diffusion_model.blocks.24.attn.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        130744320,
+        131137536
+      ]
+    },
+    "diffusion_model.blocks.24.attn.wk.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        131137536,
+        131530752
+      ]
+    },
+    "diffusion_model.blocks.24.attn.wk.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        131530752,
+        131629056
+      ]
+    },
+    "diffusion_model.blocks.24.attn.wo.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        131629056,
+        132022272
+      ]
+    },
+    "diffusion_model.blocks.24.attn.wo.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        132022272,
+        132415488
+      ]
+    },
+    "diffusion_model.blocks.24.attn.wq.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        132415488,
+        132808704
+      ]
+    },
+    "diffusion_model.blocks.24.attn.wq.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        132808704,
+        133201920
+      ]
+    },
+    "diffusion_model.blocks.24.attn.wv.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        133201920,
+        133595136
+      ]
+    },
+    "diffusion_model.blocks.24.attn.wv.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        133595136,
+        133693440
+      ]
+    },
+    "diffusion_model.blocks.24.mlp.down.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        16384
+      ],
+      "data_offsets": [
+        133693440,
+        134742016
+      ]
+    },
+    "diffusion_model.blocks.24.mlp.down.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        134742016,
+        135135232
+      ]
+    },
+    "diffusion_model.blocks.24.mlp.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        135135232,
+        135528448
+      ]
+    },
+    "diffusion_model.blocks.24.mlp.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        135528448,
+        136577024
+      ]
+    },
+    "diffusion_model.blocks.24.mlp.up.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        136577024,
+        136970240
+      ]
+    },
+    "diffusion_model.blocks.24.mlp.up.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        136970240,
+        138018816
+      ]
+    },
+    "diffusion_model.blocks.25.attn.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        138018816,
+        138412032
+      ]
+    },
+    "diffusion_model.blocks.25.attn.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        138412032,
+        138805248
+      ]
+    },
+    "diffusion_model.blocks.25.attn.wk.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        138805248,
+        139198464
+      ]
+    },
+    "diffusion_model.blocks.25.attn.wk.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        139198464,
+        139296768
+      ]
+    },
+    "diffusion_model.blocks.25.attn.wo.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        139296768,
+        139689984
+      ]
+    },
+    "diffusion_model.blocks.25.attn.wo.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        139689984,
+        140083200
+      ]
+    },
+    "diffusion_model.blocks.25.attn.wq.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        140083200,
+        140476416
+      ]
+    },
+    "diffusion_model.blocks.25.attn.wq.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        140476416,
+        140869632
+      ]
+    },
+    "diffusion_model.blocks.25.attn.wv.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        140869632,
+        141262848
+      ]
+    },
+    "diffusion_model.blocks.25.attn.wv.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        141262848,
+        141361152
+      ]
+    },
+    "diffusion_model.blocks.25.mlp.down.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        16384
+      ],
+      "data_offsets": [
+        141361152,
+        142409728
+      ]
+    },
+    "diffusion_model.blocks.25.mlp.down.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        142409728,
+        142802944
+      ]
+    },
+    "diffusion_model.blocks.25.mlp.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        142802944,
+        143196160
+      ]
+    },
+    "diffusion_model.blocks.25.mlp.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        143196160,
+        144244736
+      ]
+    },
+    "diffusion_model.blocks.25.mlp.up.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        144244736,
+        144637952
+      ]
+    },
+    "diffusion_model.blocks.25.mlp.up.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        144637952,
+        145686528
+      ]
+    },
+    "diffusion_model.blocks.26.attn.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        145686528,
+        146079744
+      ]
+    },
+    "diffusion_model.blocks.26.attn.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        146079744,
+        146472960
+      ]
+    },
+    "diffusion_model.blocks.26.attn.wk.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        146472960,
+        146866176
+      ]
+    },
+    "diffusion_model.blocks.26.attn.wk.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        146866176,
+        146964480
+      ]
+    },
+    "diffusion_model.blocks.26.attn.wo.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        146964480,
+        147357696
+      ]
+    },
+    "diffusion_model.blocks.26.attn.wo.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        147357696,
+        147750912
+      ]
+    },
+    "diffusion_model.blocks.26.attn.wq.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        147750912,
+        148144128
+      ]
+    },
+    "diffusion_model.blocks.26.attn.wq.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        148144128,
+        148537344
+      ]
+    },
+    "diffusion_model.blocks.26.attn.wv.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        148537344,
+        148930560
+      ]
+    },
+    "diffusion_model.blocks.26.attn.wv.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        148930560,
+        149028864
+      ]
+    },
+    "diffusion_model.blocks.26.mlp.down.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        16384
+      ],
+      "data_offsets": [
+        149028864,
+        150077440
+      ]
+    },
+    "diffusion_model.blocks.26.mlp.down.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        150077440,
+        150470656
+      ]
+    },
+    "diffusion_model.blocks.26.mlp.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        150470656,
+        150863872
+      ]
+    },
+    "diffusion_model.blocks.26.mlp.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        150863872,
+        151912448
+      ]
+    },
+    "diffusion_model.blocks.26.mlp.up.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        151912448,
+        152305664
+      ]
+    },
+    "diffusion_model.blocks.26.mlp.up.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        152305664,
+        153354240
+      ]
+    },
+    "diffusion_model.blocks.27.attn.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        153354240,
+        153747456
+      ]
+    },
+    "diffusion_model.blocks.27.attn.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        153747456,
+        154140672
+      ]
+    },
+    "diffusion_model.blocks.27.attn.wk.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        154140672,
+        154533888
+      ]
+    },
+    "diffusion_model.blocks.27.attn.wk.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        154533888,
+        154632192
+      ]
+    },
+    "diffusion_model.blocks.27.attn.wo.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        154632192,
+        155025408
+      ]
+    },
+    "diffusion_model.blocks.27.attn.wo.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        155025408,
+        155418624
+      ]
+    },
+    "diffusion_model.blocks.27.attn.wq.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        155418624,
+        155811840
+      ]
+    },
+    "diffusion_model.blocks.27.attn.wq.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        155811840,
+        156205056
+      ]
+    },
+    "diffusion_model.blocks.27.attn.wv.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        156205056,
+        156598272
+      ]
+    },
+    "diffusion_model.blocks.27.attn.wv.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        156598272,
+        156696576
+      ]
+    },
+    "diffusion_model.blocks.27.mlp.down.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        16384
+      ],
+      "data_offsets": [
+        156696576,
+        157745152
+      ]
+    },
+    "diffusion_model.blocks.27.mlp.down.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        157745152,
+        158138368
+      ]
+    },
+    "diffusion_model.blocks.27.mlp.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        158138368,
+        158531584
+      ]
+    },
+    "diffusion_model.blocks.27.mlp.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        158531584,
+        159580160
+      ]
+    },
+    "diffusion_model.blocks.27.mlp.up.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        159580160,
+        159973376
+      ]
+    },
+    "diffusion_model.blocks.27.mlp.up.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        159973376,
+        161021952
+      ]
+    },
+    "diffusion_model.blocks.3.attn.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        161021952,
+        161415168
+      ]
+    },
+    "diffusion_model.blocks.3.attn.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        161415168,
+        161808384
+      ]
+    },
+    "diffusion_model.blocks.3.attn.wk.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        161808384,
+        162201600
+      ]
+    },
+    "diffusion_model.blocks.3.attn.wk.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        162201600,
+        162299904
+      ]
+    },
+    "diffusion_model.blocks.3.attn.wo.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        162299904,
+        162693120
+      ]
+    },
+    "diffusion_model.blocks.3.attn.wo.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        162693120,
+        163086336
+      ]
+    },
+    "diffusion_model.blocks.3.attn.wq.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        163086336,
+        163479552
+      ]
+    },
+    "diffusion_model.blocks.3.attn.wq.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        163479552,
+        163872768
+      ]
+    },
+    "diffusion_model.blocks.3.attn.wv.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        163872768,
+        164265984
+      ]
+    },
+    "diffusion_model.blocks.3.attn.wv.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        164265984,
+        164364288
+      ]
+    },
+    "diffusion_model.blocks.3.mlp.down.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        16384
+      ],
+      "data_offsets": [
+        164364288,
+        165412864
+      ]
+    },
+    "diffusion_model.blocks.3.mlp.down.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        165412864,
+        165806080
+      ]
+    },
+    "diffusion_model.blocks.3.mlp.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        165806080,
+        166199296
+      ]
+    },
+    "diffusion_model.blocks.3.mlp.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        166199296,
+        167247872
+      ]
+    },
+    "diffusion_model.blocks.3.mlp.up.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        167247872,
+        167641088
+      ]
+    },
+    "diffusion_model.blocks.3.mlp.up.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        167641088,
+        168689664
+      ]
+    },
+    "diffusion_model.blocks.4.attn.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        168689664,
+        169082880
+      ]
+    },
+    "diffusion_model.blocks.4.attn.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        169082880,
+        169476096
+      ]
+    },
+    "diffusion_model.blocks.4.attn.wk.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        169476096,
+        169869312
+      ]
+    },
+    "diffusion_model.blocks.4.attn.wk.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        169869312,
+        169967616
+      ]
+    },
+    "diffusion_model.blocks.4.attn.wo.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        169967616,
+        170360832
+      ]
+    },
+    "diffusion_model.blocks.4.attn.wo.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        170360832,
+        170754048
+      ]
+    },
+    "diffusion_model.blocks.4.attn.wq.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        170754048,
+        171147264
+      ]
+    },
+    "diffusion_model.blocks.4.attn.wq.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        171147264,
+        171540480
+      ]
+    },
+    "diffusion_model.blocks.4.attn.wv.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        171540480,
+        171933696
+      ]
+    },
+    "diffusion_model.blocks.4.attn.wv.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        171933696,
+        172032000
+      ]
+    },
+    "diffusion_model.blocks.4.mlp.down.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        16384
+      ],
+      "data_offsets": [
+        172032000,
+        173080576
+      ]
+    },
+    "diffusion_model.blocks.4.mlp.down.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        173080576,
+        173473792
+      ]
+    },
+    "diffusion_model.blocks.4.mlp.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        173473792,
+        173867008
+      ]
+    },
+    "diffusion_model.blocks.4.mlp.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        173867008,
+        174915584
+      ]
+    },
+    "diffusion_model.blocks.4.mlp.up.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        174915584,
+        175308800
+      ]
+    },
+    "diffusion_model.blocks.4.mlp.up.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        175308800,
+        176357376
+      ]
+    },
+    "diffusion_model.blocks.5.attn.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        176357376,
+        176750592
+      ]
+    },
+    "diffusion_model.blocks.5.attn.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        176750592,
+        177143808
+      ]
+    },
+    "diffusion_model.blocks.5.attn.wk.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        177143808,
+        177537024
+      ]
+    },
+    "diffusion_model.blocks.5.attn.wk.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        177537024,
+        177635328
+      ]
+    },
+    "diffusion_model.blocks.5.attn.wo.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        177635328,
+        178028544
+      ]
+    },
+    "diffusion_model.blocks.5.attn.wo.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        178028544,
+        178421760
+      ]
+    },
+    "diffusion_model.blocks.5.attn.wq.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        178421760,
+        178814976
+      ]
+    },
+    "diffusion_model.blocks.5.attn.wq.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        178814976,
+        179208192
+      ]
+    },
+    "diffusion_model.blocks.5.attn.wv.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        179208192,
+        179601408
+      ]
+    },
+    "diffusion_model.blocks.5.attn.wv.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        179601408,
+        179699712
+      ]
+    },
+    "diffusion_model.blocks.5.mlp.down.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        16384
+      ],
+      "data_offsets": [
+        179699712,
+        180748288
+      ]
+    },
+    "diffusion_model.blocks.5.mlp.down.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        180748288,
+        181141504
+      ]
+    },
+    "diffusion_model.blocks.5.mlp.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        181141504,
+        181534720
+      ]
+    },
+    "diffusion_model.blocks.5.mlp.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        181534720,
+        182583296
+      ]
+    },
+    "diffusion_model.blocks.5.mlp.up.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        182583296,
+        182976512
+      ]
+    },
+    "diffusion_model.blocks.5.mlp.up.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        182976512,
+        184025088
+      ]
+    },
+    "diffusion_model.blocks.6.attn.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        184025088,
+        184418304
+      ]
+    },
+    "diffusion_model.blocks.6.attn.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        184418304,
+        184811520
+      ]
+    },
+    "diffusion_model.blocks.6.attn.wk.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        184811520,
+        185204736
+      ]
+    },
+    "diffusion_model.blocks.6.attn.wk.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        185204736,
+        185303040
+      ]
+    },
+    "diffusion_model.blocks.6.attn.wo.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        185303040,
+        185696256
+      ]
+    },
+    "diffusion_model.blocks.6.attn.wo.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        185696256,
+        186089472
+      ]
+    },
+    "diffusion_model.blocks.6.attn.wq.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        186089472,
+        186482688
+      ]
+    },
+    "diffusion_model.blocks.6.attn.wq.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        186482688,
+        186875904
+      ]
+    },
+    "diffusion_model.blocks.6.attn.wv.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        186875904,
+        187269120
+      ]
+    },
+    "diffusion_model.blocks.6.attn.wv.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        187269120,
+        187367424
+      ]
+    },
+    "diffusion_model.blocks.6.mlp.down.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        16384
+      ],
+      "data_offsets": [
+        187367424,
+        188416000
+      ]
+    },
+    "diffusion_model.blocks.6.mlp.down.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        188416000,
+        188809216
+      ]
+    },
+    "diffusion_model.blocks.6.mlp.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        188809216,
+        189202432
+      ]
+    },
+    "diffusion_model.blocks.6.mlp.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        189202432,
+        190251008
+      ]
+    },
+    "diffusion_model.blocks.6.mlp.up.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        190251008,
+        190644224
+      ]
+    },
+    "diffusion_model.blocks.6.mlp.up.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        190644224,
+        191692800
+      ]
+    },
+    "diffusion_model.blocks.7.attn.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        191692800,
+        192086016
+      ]
+    },
+    "diffusion_model.blocks.7.attn.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        192086016,
+        192479232
+      ]
+    },
+    "diffusion_model.blocks.7.attn.wk.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        192479232,
+        192872448
+      ]
+    },
+    "diffusion_model.blocks.7.attn.wk.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        192872448,
+        192970752
+      ]
+    },
+    "diffusion_model.blocks.7.attn.wo.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        192970752,
+        193363968
+      ]
+    },
+    "diffusion_model.blocks.7.attn.wo.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        193363968,
+        193757184
+      ]
+    },
+    "diffusion_model.blocks.7.attn.wq.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        193757184,
+        194150400
+      ]
+    },
+    "diffusion_model.blocks.7.attn.wq.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        194150400,
+        194543616
+      ]
+    },
+    "diffusion_model.blocks.7.attn.wv.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        194543616,
+        194936832
+      ]
+    },
+    "diffusion_model.blocks.7.attn.wv.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        194936832,
+        195035136
+      ]
+    },
+    "diffusion_model.blocks.7.mlp.down.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        16384
+      ],
+      "data_offsets": [
+        195035136,
+        196083712
+      ]
+    },
+    "diffusion_model.blocks.7.mlp.down.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        196083712,
+        196476928
+      ]
+    },
+    "diffusion_model.blocks.7.mlp.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        196476928,
+        196870144
+      ]
+    },
+    "diffusion_model.blocks.7.mlp.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        196870144,
+        197918720
+      ]
+    },
+    "diffusion_model.blocks.7.mlp.up.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        197918720,
+        198311936
+      ]
+    },
+    "diffusion_model.blocks.7.mlp.up.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        198311936,
+        199360512
+      ]
+    },
+    "diffusion_model.blocks.8.attn.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        199360512,
+        199753728
+      ]
+    },
+    "diffusion_model.blocks.8.attn.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        199753728,
+        200146944
+      ]
+    },
+    "diffusion_model.blocks.8.attn.wk.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        200146944,
+        200540160
+      ]
+    },
+    "diffusion_model.blocks.8.attn.wk.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        200540160,
+        200638464
+      ]
+    },
+    "diffusion_model.blocks.8.attn.wo.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        200638464,
+        201031680
+      ]
+    },
+    "diffusion_model.blocks.8.attn.wo.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        201031680,
+        201424896
+      ]
+    },
+    "diffusion_model.blocks.8.attn.wq.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        201424896,
+        201818112
+      ]
+    },
+    "diffusion_model.blocks.8.attn.wq.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        201818112,
+        202211328
+      ]
+    },
+    "diffusion_model.blocks.8.attn.wv.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        202211328,
+        202604544
+      ]
+    },
+    "diffusion_model.blocks.8.attn.wv.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        202604544,
+        202702848
+      ]
+    },
+    "diffusion_model.blocks.8.mlp.down.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        16384
+      ],
+      "data_offsets": [
+        202702848,
+        203751424
+      ]
+    },
+    "diffusion_model.blocks.8.mlp.down.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        203751424,
+        204144640
+      ]
+    },
+    "diffusion_model.blocks.8.mlp.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        204144640,
+        204537856
+      ]
+    },
+    "diffusion_model.blocks.8.mlp.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        204537856,
+        205586432
+      ]
+    },
+    "diffusion_model.blocks.8.mlp.up.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        205586432,
+        205979648
+      ]
+    },
+    "diffusion_model.blocks.8.mlp.up.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        205979648,
+        207028224
+      ]
+    },
+    "diffusion_model.blocks.9.attn.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        207028224,
+        207421440
+      ]
+    },
+    "diffusion_model.blocks.9.attn.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        207421440,
+        207814656
+      ]
+    },
+    "diffusion_model.blocks.9.attn.wk.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        207814656,
+        208207872
+      ]
+    },
+    "diffusion_model.blocks.9.attn.wk.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        208207872,
+        208306176
+      ]
+    },
+    "diffusion_model.blocks.9.attn.wo.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        208306176,
+        208699392
+      ]
+    },
+    "diffusion_model.blocks.9.attn.wo.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        208699392,
+        209092608
+      ]
+    },
+    "diffusion_model.blocks.9.attn.wq.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        209092608,
+        209485824
+      ]
+    },
+    "diffusion_model.blocks.9.attn.wq.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        209485824,
+        209879040
+      ]
+    },
+    "diffusion_model.blocks.9.attn.wv.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        209879040,
+        210272256
+      ]
+    },
+    "diffusion_model.blocks.9.attn.wv.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        1536,
+        32
+      ],
+      "data_offsets": [
+        210272256,
+        210370560
+      ]
+    },
+    "diffusion_model.blocks.9.mlp.down.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        16384
+      ],
+      "data_offsets": [
+        210370560,
+        211419136
+      ]
+    },
+    "diffusion_model.blocks.9.mlp.down.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6144,
+        32
+      ],
+      "data_offsets": [
+        211419136,
+        211812352
+      ]
+    },
+    "diffusion_model.blocks.9.mlp.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        211812352,
+        212205568
+      ]
+    },
+    "diffusion_model.blocks.9.mlp.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        212205568,
+        213254144
+      ]
+    },
+    "diffusion_model.blocks.9.mlp.up.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6144
+      ],
+      "data_offsets": [
+        213254144,
+        213647360
+      ]
+    },
+    "diffusion_model.blocks.9.mlp.up.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        16384,
+        32
+      ],
+      "data_offsets": [
+        213647360,
+        214695936
+      ]
+    },
+    "diffusion_model.txtfusion.layerwise_blocks.0.attn.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        2560
+      ],
+      "data_offsets": [
+        214695936,
+        214859776
+      ]
+    },
+    "diffusion_model.txtfusion.layerwise_blocks.0.attn.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        2560,
+        32
+      ],
+      "data_offsets": [
+        214859776,
+        215023616
+      ]
+    },
+    "diffusion_model.txtfusion.layerwise_blocks.0.attn.wk.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        2560
+      ],
+      "data_offsets": [
+        215023616,
+        215187456
+      ]
+    },
+    "diffusion_model.txtfusion.layerwise_blocks.0.attn.wk.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        2560,
+        32
+      ],
+      "data_offsets": [
+        215187456,
+        215351296
+      ]
+    },
+    "diffusion_model.txtfusion.layerwise_blocks.0.attn.wo.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        2560
+      ],
+      "data_offsets": [
+        215351296,
+        215515136
+      ]
+    },
+    "diffusion_model.txtfusion.layerwise_blocks.0.attn.wo.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        2560,
+        32
+      ],
+      "data_offsets": [
+        215515136,
+        215678976
+      ]
+    },
+    "diffusion_model.txtfusion.layerwise_blocks.0.attn.wq.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        2560
+      ],
+      "data_offsets": [
+        215678976,
+        215842816
+      ]
+    },
+    "diffusion_model.txtfusion.layerwise_blocks.0.attn.wq.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        2560,
+        32
+      ],
+      "data_offsets": [
+        215842816,
+        216006656
+      ]
+    },
+    "diffusion_model.txtfusion.layerwise_blocks.0.attn.wv.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        2560
+      ],
+      "data_offsets": [
+        216006656,
+        216170496
+      ]
+    },
+    "diffusion_model.txtfusion.layerwise_blocks.0.attn.wv.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        2560,
+        32
+      ],
+      "data_offsets": [
+        216170496,
+        216334336
+      ]
+    },
+    "diffusion_model.txtfusion.layerwise_blocks.0.mlp.down.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6912
+      ],
+      "data_offsets": [
+        216334336,
+        216776704
+      ]
+    },
+    "diffusion_model.txtfusion.layerwise_blocks.0.mlp.down.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        2560,
+        32
+      ],
+      "data_offsets": [
+        216776704,
+        216940544
+      ]
+    },
+    "diffusion_model.txtfusion.layerwise_blocks.0.mlp.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        2560
+      ],
+      "data_offsets": [
+        216940544,
+        217104384
+      ]
+    },
+    "diffusion_model.txtfusion.layerwise_blocks.0.mlp.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6912,
+        32
+      ],
+      "data_offsets": [
+        217104384,
+        217546752
+      ]
+    },
+    "diffusion_model.txtfusion.layerwise_blocks.0.mlp.up.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        2560
+      ],
+      "data_offsets": [
+        217546752,
+        217710592
+      ]
+    },
+    "diffusion_model.txtfusion.layerwise_blocks.0.mlp.up.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6912,
+        32
+      ],
+      "data_offsets": [
+        217710592,
+        218152960
+      ]
+    },
+    "diffusion_model.txtfusion.layerwise_blocks.1.attn.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        2560
+      ],
+      "data_offsets": [
+        218152960,
+        218316800
+      ]
+    },
+    "diffusion_model.txtfusion.layerwise_blocks.1.attn.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        2560,
+        32
+      ],
+      "data_offsets": [
+        218316800,
+        218480640
+      ]
+    },
+    "diffusion_model.txtfusion.layerwise_blocks.1.attn.wk.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        2560
+      ],
+      "data_offsets": [
+        218480640,
+        218644480
+      ]
+    },
+    "diffusion_model.txtfusion.layerwise_blocks.1.attn.wk.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        2560,
+        32
+      ],
+      "data_offsets": [
+        218644480,
+        218808320
+      ]
+    },
+    "diffusion_model.txtfusion.layerwise_blocks.1.attn.wo.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        2560
+      ],
+      "data_offsets": [
+        218808320,
+        218972160
+      ]
+    },
+    "diffusion_model.txtfusion.layerwise_blocks.1.attn.wo.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        2560,
+        32
+      ],
+      "data_offsets": [
+        218972160,
+        219136000
+      ]
+    },
+    "diffusion_model.txtfusion.layerwise_blocks.1.attn.wq.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        2560
+      ],
+      "data_offsets": [
+        219136000,
+        219299840
+      ]
+    },
+    "diffusion_model.txtfusion.layerwise_blocks.1.attn.wq.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        2560,
+        32
+      ],
+      "data_offsets": [
+        219299840,
+        219463680
+      ]
+    },
+    "diffusion_model.txtfusion.layerwise_blocks.1.attn.wv.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        2560
+      ],
+      "data_offsets": [
+        219463680,
+        219627520
+      ]
+    },
+    "diffusion_model.txtfusion.layerwise_blocks.1.attn.wv.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        2560,
+        32
+      ],
+      "data_offsets": [
+        219627520,
+        219791360
+      ]
+    },
+    "diffusion_model.txtfusion.layerwise_blocks.1.mlp.down.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6912
+      ],
+      "data_offsets": [
+        219791360,
+        220233728
+      ]
+    },
+    "diffusion_model.txtfusion.layerwise_blocks.1.mlp.down.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        2560,
+        32
+      ],
+      "data_offsets": [
+        220233728,
+        220397568
+      ]
+    },
+    "diffusion_model.txtfusion.layerwise_blocks.1.mlp.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        2560
+      ],
+      "data_offsets": [
+        220397568,
+        220561408
+      ]
+    },
+    "diffusion_model.txtfusion.layerwise_blocks.1.mlp.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6912,
+        32
+      ],
+      "data_offsets": [
+        220561408,
+        221003776
+      ]
+    },
+    "diffusion_model.txtfusion.layerwise_blocks.1.mlp.up.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        2560
+      ],
+      "data_offsets": [
+        221003776,
+        221167616
+      ]
+    },
+    "diffusion_model.txtfusion.layerwise_blocks.1.mlp.up.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6912,
+        32
+      ],
+      "data_offsets": [
+        221167616,
+        221609984
+      ]
+    },
+    "diffusion_model.txtfusion.refiner_blocks.0.attn.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        2560
+      ],
+      "data_offsets": [
+        221609984,
+        221773824
+      ]
+    },
+    "diffusion_model.txtfusion.refiner_blocks.0.attn.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        2560,
+        32
+      ],
+      "data_offsets": [
+        221773824,
+        221937664
+      ]
+    },
+    "diffusion_model.txtfusion.refiner_blocks.0.attn.wk.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        2560
+      ],
+      "data_offsets": [
+        221937664,
+        222101504
+      ]
+    },
+    "diffusion_model.txtfusion.refiner_blocks.0.attn.wk.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        2560,
+        32
+      ],
+      "data_offsets": [
+        222101504,
+        222265344
+      ]
+    },
+    "diffusion_model.txtfusion.refiner_blocks.0.attn.wo.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        2560
+      ],
+      "data_offsets": [
+        222265344,
+        222429184
+      ]
+    },
+    "diffusion_model.txtfusion.refiner_blocks.0.attn.wo.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        2560,
+        32
+      ],
+      "data_offsets": [
+        222429184,
+        222593024
+      ]
+    },
+    "diffusion_model.txtfusion.refiner_blocks.0.attn.wq.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        2560
+      ],
+      "data_offsets": [
+        222593024,
+        222756864
+      ]
+    },
+    "diffusion_model.txtfusion.refiner_blocks.0.attn.wq.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        2560,
+        32
+      ],
+      "data_offsets": [
+        222756864,
+        222920704
+      ]
+    },
+    "diffusion_model.txtfusion.refiner_blocks.0.attn.wv.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        2560
+      ],
+      "data_offsets": [
+        222920704,
+        223084544
+      ]
+    },
+    "diffusion_model.txtfusion.refiner_blocks.0.attn.wv.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        2560,
+        32
+      ],
+      "data_offsets": [
+        223084544,
+        223248384
+      ]
+    },
+    "diffusion_model.txtfusion.refiner_blocks.0.mlp.down.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6912
+      ],
+      "data_offsets": [
+        223248384,
+        223690752
+      ]
+    },
+    "diffusion_model.txtfusion.refiner_blocks.0.mlp.down.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        2560,
+        32
+      ],
+      "data_offsets": [
+        223690752,
+        223854592
+      ]
+    },
+    "diffusion_model.txtfusion.refiner_blocks.0.mlp.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        2560
+      ],
+      "data_offsets": [
+        223854592,
+        224018432
+      ]
+    },
+    "diffusion_model.txtfusion.refiner_blocks.0.mlp.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6912,
+        32
+      ],
+      "data_offsets": [
+        224018432,
+        224460800
+      ]
+    },
+    "diffusion_model.txtfusion.refiner_blocks.0.mlp.up.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        2560
+      ],
+      "data_offsets": [
+        224460800,
+        224624640
+      ]
+    },
+    "diffusion_model.txtfusion.refiner_blocks.0.mlp.up.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6912,
+        32
+      ],
+      "data_offsets": [
+        224624640,
+        225067008
+      ]
+    },
+    "diffusion_model.txtfusion.refiner_blocks.1.attn.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        2560
+      ],
+      "data_offsets": [
+        225067008,
+        225230848
+      ]
+    },
+    "diffusion_model.txtfusion.refiner_blocks.1.attn.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        2560,
+        32
+      ],
+      "data_offsets": [
+        225230848,
+        225394688
+      ]
+    },
+    "diffusion_model.txtfusion.refiner_blocks.1.attn.wk.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        2560
+      ],
+      "data_offsets": [
+        225394688,
+        225558528
+      ]
+    },
+    "diffusion_model.txtfusion.refiner_blocks.1.attn.wk.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        2560,
+        32
+      ],
+      "data_offsets": [
+        225558528,
+        225722368
+      ]
+    },
+    "diffusion_model.txtfusion.refiner_blocks.1.attn.wo.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        2560
+      ],
+      "data_offsets": [
+        225722368,
+        225886208
+      ]
+    },
+    "diffusion_model.txtfusion.refiner_blocks.1.attn.wo.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        2560,
+        32
+      ],
+      "data_offsets": [
+        225886208,
+        226050048
+      ]
+    },
+    "diffusion_model.txtfusion.refiner_blocks.1.attn.wq.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        2560
+      ],
+      "data_offsets": [
+        226050048,
+        226213888
+      ]
+    },
+    "diffusion_model.txtfusion.refiner_blocks.1.attn.wq.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        2560,
+        32
+      ],
+      "data_offsets": [
+        226213888,
+        226377728
+      ]
+    },
+    "diffusion_model.txtfusion.refiner_blocks.1.attn.wv.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        2560
+      ],
+      "data_offsets": [
+        226377728,
+        226541568
+      ]
+    },
+    "diffusion_model.txtfusion.refiner_blocks.1.attn.wv.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        2560,
+        32
+      ],
+      "data_offsets": [
+        226541568,
+        226705408
+      ]
+    },
+    "diffusion_model.txtfusion.refiner_blocks.1.mlp.down.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        6912
+      ],
+      "data_offsets": [
+        226705408,
+        227147776
+      ]
+    },
+    "diffusion_model.txtfusion.refiner_blocks.1.mlp.down.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        2560,
+        32
+      ],
+      "data_offsets": [
+        227147776,
+        227311616
+      ]
+    },
+    "diffusion_model.txtfusion.refiner_blocks.1.mlp.gate.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        2560
+      ],
+      "data_offsets": [
+        227311616,
+        227475456
+      ]
+    },
+    "diffusion_model.txtfusion.refiner_blocks.1.mlp.gate.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6912,
+        32
+      ],
+      "data_offsets": [
+        227475456,
+        227917824
+      ]
+    },
+    "diffusion_model.txtfusion.refiner_blocks.1.mlp.up.lora_A.weight": {
+      "dtype": "BF16",
+      "shape": [
+        32,
+        2560
+      ],
+      "data_offsets": [
+        227917824,
+        228081664
+      ]
+    },
+    "diffusion_model.txtfusion.refiner_blocks.1.mlp.up.lora_B.weight": {
+      "dtype": "BF16",
+      "shape": [
+        6912,
+        32
+      ],
+      "data_offsets": [
+        228081664,
+        228524032
+      ]
+    }
+  }
+}

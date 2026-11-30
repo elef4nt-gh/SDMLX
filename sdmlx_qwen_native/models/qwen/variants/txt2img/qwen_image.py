@@ -154,6 +154,7 @@ class QwenImage(nn.Module):
         flow_shift: float | None = None,
         negative_prompt: str | None = None,
         progress_callback: Callable[[int, int], None] | None = None,
+        sampler_name: str = "euler",
     ) -> GeneratedImage:
         # 0. Create a new config based on the model type and input parameters
         runtime_model_config = self.model_config
@@ -189,6 +190,12 @@ class QwenImage(nn.Module):
             ),
         )
 
+        # Initial noise/Img2Img scaling uses the original curve. The solver
+        # adapter changes only integration and its model-evaluation sigmas.
+        if sampler_name != "euler":
+            from sdmlx_qwen_native.models.qwen.sampling import install_sampler
+            install_sampler(config, sampler_name, seed)
+
         # 2. Encode the prompt (using native MLX encoding)
         prompt_embeds, prompt_mask, negative_prompt_embeds, negative_prompt_mask = QwenPromptEncoder.encode_prompt(
             prompt=prompt,
@@ -208,36 +215,41 @@ class QwenImage(nn.Module):
         loop_start = int(config.init_time_step)
         loop_total = max(1, int(config.num_inference_steps) - loop_start)
 
+        def predict_velocity(latents, t):
+            # 4. Predict the noise
+            noise = self.transformer(
+                t=t,
+                config=config,
+                hidden_states=latents,
+                encoder_hidden_states=prompt_embeds,
+                encoder_hidden_states_mask=prompt_mask,
+            )
+            _raise_if_nonfinite(f"step_{int(t)}_noise", noise)
+            if skip_negative_pass:
+                guided_noise = noise
+            else:
+                noise_negative = self.transformer(
+                    t=t,
+                    config=config,
+                    hidden_states=latents,
+                    encoder_hidden_states=negative_prompt_embeds,
+                    encoder_hidden_states_mask=negative_prompt_mask,
+                )
+                _raise_if_nonfinite(f"step_{int(t)}_negative_noise", noise_negative)
+                guided_noise = QwenImage.compute_guided_noise(noise, noise_negative, config.guidance)
+                _raise_if_nonfinite(f"step_{int(t)}_guided_noise", guided_noise)
+            return guided_noise
+
+        step_options = {"predict_velocity": predict_velocity} if sampler_name == "heun" else {}
         for t in config.time_steps:
             try:
                 # Scale model input if needed by the scheduler
                 latents = config.scheduler.scale_model_input(latents, t)
 
-                # 4. Predict the noise
-                noise = self.transformer(
-                    t=t,
-                    config=config,
-                    hidden_states=latents,
-                    encoder_hidden_states=prompt_embeds,
-                    encoder_hidden_states_mask=prompt_mask,
-                )
-                _raise_if_nonfinite(f"step_{int(t)}_noise", noise)
-                if skip_negative_pass:
-                    guided_noise = noise
-                else:
-                    noise_negative = self.transformer(
-                        t=t,
-                        config=config,
-                        hidden_states=latents,
-                        encoder_hidden_states=negative_prompt_embeds,
-                        encoder_hidden_states_mask=negative_prompt_mask,
-                    )
-                    _raise_if_nonfinite(f"step_{int(t)}_negative_noise", noise_negative)
-                    guided_noise = QwenImage.compute_guided_noise(noise, noise_negative, config.guidance)
-                    _raise_if_nonfinite(f"step_{int(t)}_guided_noise", guided_noise)
+                guided_noise = predict_velocity(latents, t)
 
                 # 5.t Take one denoise step
-                latents = config.scheduler.step(noise=guided_noise, timestep=t, latents=latents)
+                latents = config.scheduler.step(noise=guided_noise, timestep=t, latents=latents, **step_options)
                 _raise_if_nonfinite(f"step_{int(t)}_latents", latents)
 
                 # 6.t Call subscribers in-loop

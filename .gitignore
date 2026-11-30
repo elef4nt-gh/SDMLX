@@ -7,6 +7,7 @@ __pycache__/
 .env
 .env.*
 .venv/
+.venv-ltx25/
 venv/
 .idea/
 .vscode/
@@ -46,3 +47,9 @@ huggingface_sdmlx_acceleration_patches/
 
 # Old local experiment shell; keep the repo focused on the ComfyUI node package.
 SDMLX.xcodeproj/
+
+# Local backups and install bookkeeping (never publish)
+*.bak-*
+*.before-*
+*.pre-*20[0-9][0-9]*
+.tracking

@@ -128,15 +128,61 @@ function removeInputIfSafe(node, name) {
   node.removeInput(index);
 }
 
-function linkForInput(node, input) {
-  if (input?.link == null || !node.graph?.links) return null;
-  return node.graph.links[input.link] ?? null;
-}
+function replaceInputOrder(node, nextInputs) {
+  const previous = [...node.inputs];
+  if (previous.every((input, index) => input === nextInputs[index])) return;
+  if (!node.graph) {
+    node.inputs = nextInputs;
+    return;
+  }
 
-function updateInputLinkSlots(node) {
-  for (let index = 0; index < (node.inputs?.length ?? 0); index++) {
-    const link = linkForInput(node, node.inputs[index]);
-    if (link) link.target_slot = index;
+  // Capture BEFORE touching inputs: Nodes2 input.link is a store-backed getter
+  // indexed by the slot's current position, not a link owned by the slot object.
+  const links = node.graph?.links;
+  const moves = previous.flatMap((input, oldSlot) => {
+    const newSlot = nextInputs.indexOf(input);
+    const link = node.getInputLink
+      ? node.getInputLink(oldSlot)
+      : links?.get?.(input.link) ?? links?.[input.link];
+    return link && oldSlot !== newSlot ? [{ link, oldSlot, newSlot }] : [];
+  });
+  const floating = [...(node.graph?.floatingLinks?.values?.() ?? [])]
+    .filter(link => link.target_id === node.id && link.target_slot >= 0)
+    .map(link => ({ link, oldSlot: link.target_slot,
+      newSlot: nextInputs.indexOf(previous[link.target_slot]) }))
+    .filter(move => move.newSlot >= 0 && move.newSlot !== move.oldSlot);
+  const detach = () => {
+    for (const { link } of moves) {
+      if (links.delete) links.delete(link.id);
+      else delete links[link.id];
+    }
+  };
+  const attach = () => {
+    for (const { link } of moves) {
+      if (links.set) links.set(link.id, link);
+      else links[link.id] = link;
+      if ((links.get?.(link.id) ?? links[link.id]) !== link) {
+        throw new Error("SDMLX Enhanced Edit: input link reindex failed");
+      }
+    }
+  };
+  // The public graph link map unregisters/registers topology. Vacate all moving
+  // endpoints first: sequential target_slot assignments collide on permutations.
+  // Keep the SAME links, IDs, subgraph origins and reroute parents. No disconnect
+  // callbacks, new connections, temporary slots or private frontend-store API.
+  try {
+    detach();
+    node.inputs = nextInputs;
+    for (const { link, newSlot } of moves) link.target_slot = newSlot;
+    attach();
+    for (const { link, newSlot } of floating) link.target_slot = newSlot;
+  } catch (error) {
+    detach();
+    node.inputs = previous;
+    for (const { link, oldSlot } of moves) link.target_slot = oldSlot;
+    attach();
+    for (const { link, oldSlot } of floating) link.target_slot = oldSlot;
+    throw error;
   }
 }
 
@@ -155,8 +201,7 @@ function reorderReferenceInputs(node) {
 
   images.sort((a, b) => dynamicIndex(a.name) - dynamicIndex(b.name));
   masks.sort((a, b) => dynamicIndex(a.name) - dynamicIndex(b.name));
-  node.inputs = [...base, ...images, ...masks];
-  updateInputLinkSlots(node);
+  replaceInputOrder(node, [...base, ...images, ...masks]);
 }
 
 function resizeForInputs(node) {
@@ -202,6 +247,27 @@ app.registerExtension({
   name: "sdmlx.Flux2EnhancedEditInputs",
   async beforeRegisterNodeDef(nodeType, nodeData) {
     if (nodeData.name !== NODE_NAME) return;
+
+    const configure = nodeType.prototype.configure;
+    nodeType.prototype.configure = function (info, ...args) {
+      if (Array.isArray(info?.inputs)) {
+        // ComfyNode.configure merges serialized slots into constructor order.
+        // multiClone serializes that clone synchronously, BEFORE our deferred
+        // stabilization, then reuses the original boundary-link slot numbers.
+        // Seed the merge with the saved order; don't resurrect omitted dynamic
+        // pairs. New fixed/widget inputs may append without shifting saved slots.
+        // During hydration graph links already refer to the SAVED indices, so
+        // this is not a live permutation and must not reindex those links.
+        const declared = new Map((this.inputs ?? []).map(input => [input.name, input]));
+        const savedNames = new Set(info.inputs.map(input => input.name));
+        this.inputs = [
+          ...info.inputs.map(input => declared.get(input.name) ?? { ...input }),
+          ...(this.inputs ?? []).filter(input =>
+            !savedNames.has(input.name) && !dynamicKind(input.name)),
+        ];
+      }
+      return configure?.call(this, info, ...args);
+    };
 
     const onNodeCreated = nodeType.prototype.onNodeCreated;
     nodeType.prototype.onNodeCreated = function () {

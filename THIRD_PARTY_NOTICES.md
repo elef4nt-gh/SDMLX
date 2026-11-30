@@ -1,10 +1,60 @@
 # Third-Party Notices
 
+## MOSS LoKr diagnostic oracle
+
+`tests/fixtures/moss_lokr_native.json` retains the `calculate_weight` methods
+from ComfyUI's LoRA/LoKr weight adapters at revision
+`e19f5e957964737da3e80fc54cd21f190a9c7ef3`, under GPL-3.0, for independent CPU
+tests. Source: [ComfyUI weight adapters](https://github.com/Comfy-Org/ComfyUI/tree/e19f5e957964737da3e80fc54cd21f190a9c7ef3/comfy/weight_adapter).
+The production MOSS implementation executes these adapter semantics in MLX;
+the fixture is not a production dependency.
+`tests/fixtures/moss_ab_native.json` additionally retains `LoRAAdapter.load`
+from the same ComfyUI revision/license to check A/B naming and optional alpha.
+`tests/fixtures/moss_community_headers.json` retains the generic and MOSS
+branches of ComfyUI's `model_lora_keys_unet` under that same GPL-3.0 license
+as an independent namespace oracle, alongside structural adapter headers.
+
+## LTX-2.5 isolated MLX runtime source
+
+`_vendor/ltx25_mlx` contains the two LTX MLX packages from
+`https://github.com/dgrauet/ltx-2-mlx`, revision
+`b2b813df18a58dcd11c7d38df399cb92cdc7f395`, under the MIT license included
+in that directory. Model weights are not bundled. This development candidate
+has not been published.
+
 SDMLX source code is licensed separately under the GNU General Public License v3.0 or later. This notice file covers third-party model assets, model-derived Speed Patches, and optional companion models that SDMLX can use or download.
 
 SDMLX does not claim ownership of third-party model weights, LoRAs, ControlNet weights, IP-Adapter weights, CLIP Vision weights, InsightFace models, or any derivatives of those assets. Those assets remain governed by their upstream licenses and terms.
 
 This file is a practical attribution and license summary, not legal advice. Always check the upstream repository or model card before redistributing, modifying, or using these assets in a commercial context.
+
+## AusBoss image registration
+
+`_vendor/ausboss_realign/helpers.py` is the unmodified CPU image-registration
+helper from [ComfyUI-AusBoss](https://github.com/ausboss/ComfyUI-AusBoss) at
+revision `a5358c4f7884385f0c1f009e71b74e9393c19191`, copyright (c) 2026
+ausboss, MIT License. The complete license is in `_vendor/ausboss_realign/LICENSE`.
+
+## MOSS live preview coefficients
+
+`resources/moss_preview.json` contains the Flux2 Latent2RGB coefficients and
+bias from [ComfyUI](https://github.com/Comfy-Org/ComfyUI/blob/ba9ffa0a2b70250a2945e7cdca5d72febc53df51/comfy/latent_formats.py),
+revision `ba9ffa0a2b70250a2945e7cdca5d72febc53df51`, GPL-3.0.
+The official MOSS Comfy implementation selects this latent format. The resource
+records source provenance; no VAE or learned decoder weights are bundled.
+
+## Native ER-SDE and RES Multistep sampler references
+
+The shared MLX solver follows ComfyUI's `sample_er_sde`, `res_multistep`, sampling helpers
+and seeded noise behavior at revision `e19f5e957964737da3e80fc54cd21f190a9c7ef3`
+([source](https://github.com/Comfy-Org/ComfyUI/blob/e19f5e957964737da3e80fc54cd21f190a9c7ef3/comfy/k_diffusion/sampling.py)),
+under GPL-3.0. `tests/fixtures/moss_er_sde_native.json` and
+`tests/fixtures/native_samplers_comfy.json` retain selected verbatim
+definitions as an independent CPU-test oracle, with source hashes and license
+provenance. The referenced algorithm is
+[ER-SDE-Solver](https://github.com/QinpengCui/ER-SDE-Solver),
+[arXiv:2309.06169](https://arxiv.org/abs/2309.06169). Comfy's RES implementation
+references [arXiv:2308.02157](https://arxiv.org/abs/2308.02157). No model weights are bundled.
 
 ## SDMLX Speed Patches
 
@@ -22,6 +72,20 @@ SDMLX Speed Patches are transformed LoRA/model factors mapped for the SDMLX MLX 
 | `Hyper-Flux.1-Dev-4-step-Lora.sdmlxpatch` | [`Lingyuzhou/Hyper_Flux.1_Dev_4_step_Lora`](https://huggingface.co/Lingyuzhou/Hyper_Flux.1_Dev_4_step_Lora) | No substantive upstream license grant is documented: Hugging Face metadata says `license: 123` and the included `LICENSE` file is empty (checked 2026-08-04) | License status is unresolved. Do not assume redistribution or commercial-use rights; verify the upstream terms or obtain permission. Use is also subject to applicable FLUX.1 Dev terms. |
 | `Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.sdmlxpatch` | `lightx2v/Qwen-Image-Edit-2511-Lightning` | Check upstream model card before redistribution or commercial use | SDMLX treats this as a LoRA-backed acceleration patch for Qwen Image Edit 2511. |
 
+## Krea 2 local development runtime
+
+The native MLX Krea runtime is SDMLX's existing independent Lab implementation,
+now bundled in `krea2_native`. Its mathematical reference is the Apache-2.0
+official implementation [`krea-ai/krea-2`](https://github.com/krea-ai/krea-2),
+snapshot `0c3ce334fc0822487756e726feedd18945e6eab5`. The independent Alis MLX
+port is comparison evidence; its source is not bundled into this runtime.
+`resources/krea2/tokenizer.json` is the Qwen3-VL-4B tokenizer snapshot from
+[`Qwen/Qwen3-VL-4B-Instruct`](https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct),
+revision `ebb281ec70b05090aa6165b016eac8ec08e71b17`, under Apache-2.0.
+Krea diffusion weights and user/community LoRAs are not included or downloaded.
+Their Krea2 Community License and individual derivative terms are separate from
+SDMLX's code license. This local development integration is not a public release.
+
 ## Optional Auto-Downloaded Models
 
 SDMLX can download common companion models into ComfyUI's normal model folders. These downloads are provided for convenience only; users remain responsible for complying with the upstream licenses.
@@ -33,8 +97,9 @@ SDMLX can download common companion models into ComfyUI's normal model folders. 
 | IP-Adapter FaceID / FaceID PlusV2 SDXL | `h94/IP-Adapter-FaceID` | FaceID workflows |
 | CLIP-ViT-H-14 image encoder | `h94/IP-Adapter` image encoder files | IP-Adapter and FaceID PlusV2 CLIP Vision encoding |
 | InsightFace models | InsightFace model zoo | Face detection and face embeddings for FaceID |
-| Qwen Image Edit 2511 8-bit MLX package | `mlx-community/qwen-image-edit-2511-8bit` | Qwen Image Edit / upstream MLX package terms | Optional Qwen Image Edit model package used through SDMLX `.sdmlx` packages. |
-| Qwen Image Edit 2511 Lightning LoRA | `lightx2v/Qwen-Image-Edit-2511-Lightning` | Check upstream model card before use or redistribution | Optional first-class Qwen acceleration patch. |
+| Qwen Image Edit 2511 8-bit MLX package | `mlx-community/qwen-image-edit-2511-8bit` | Optional Qwen Image Edit package used through SDMLX `.sdmlx` packages; check the upstream terms. |
+| Qwen Image Edit 2511 Lightning LoRA | `lightx2v/Qwen-Image-Edit-2511-Lightning` | Optional first-class Qwen acceleration patch; check the upstream model card before use or redistribution. |
+| Gemma 3 12B MLX 4-bit | [`mlx-community/gemma-3-12b-it-4bit`](https://huggingface.co/mlx-community/gemma-3-12b-it-4bit) | Public pinned snapshot for LTX-2 text conditioning, subject to the [Gemma Terms of Use](https://ai.google.dev/gemma/terms). SDMLX downloads it directly and creates a local `.sdmlx` container; SDMLX does not mirror the weights. |
 
 ## FLUX.2 Klein Enhanced Edit Reference
 
@@ -43,6 +108,52 @@ SDMLX includes an independent clean-room Enhanced Edit sampler for FLUX.2 Klein 
 | Component | Upstream source | License / terms | Notes |
 | --- | --- | --- | --- |
 | ComfyUI Flux2Klein Enhancer reference | [capitan01R/ComfyUI-Flux2Klein-Enhancer](https://github.com/capitan01R/ComfyUI-Flux2Klein-Enhancer) | [PolyForm Noncommercial License 1.0.0](https://github.com/capitan01R/ComfyUI-Flux2Klein-Enhancer/blob/main/LICENSE), also see [polyformproject.org](https://polyformproject.org/licenses/noncommercial/1.0.0/) | Behavioral reference only. SDMLX does not vendor or copy this code. Treat the upstream project as non-commercial unless its author grants broader rights. |
+
+## LTX-2.3 Runtime and Checkpoint Conversion
+
+Licon MSR V2 remains a local-only development Lab: its nodes, runtime and
+workflows are excluded from release promotion and Registry packages. The
+following provenance remains documented for those retained Lab sources.
+The optional Licon MSR V2 Lab includes LiconStudio's MIT-licensed image
+preprocessor from `liconstudio/ComfyUI-Licon-MSR` commit
+`94a52bfec735ff6f802c480f7fe8fdac1d279a7f`; copyright and license are retained
+in `licenses/Licon-MSR-LICENSE.txt`. Only registration/category differ.
+MSR attention guidance follows/adapts Kijai's GPLv3 `ComfyUI-KJNodes`
+`nodes/ltxv_nodes.py` at `01d9fa9c983273532cacdf9532c74a93c7dc86d2`.
+Flow ancestral and guide behavior follow GPLv3 ComfyUI at
+`64b8457f55cd7fb54ca7a956d9c73b505e903e0c`; the SDMLX distribution includes
+GPLv3 in `LICENSE`. PromptRelay at `ca5d4e3edb6abd9c2a4c68a3a6798eec1980f450`
+was inspected for behavioral/patch-order reconstruction only; no PromptRelay
+source was copied. The author's NAG-after-Relay graph overrides Relay masks.
+Licon MSR V2 weights are external, not bundled (model card Apache2.0 at
+HF revision `593b0b7d2b912e8ecdb2825a34732cee36e720ba`); base LTX/Gemma model
+terms remain separate. Local development is not release or rights approval.
+
+The Portrait FaceID and optional ArcFace bridge follow/adapt the projector,
+face-selection and conditioning behavior in Alisson Anjos' [ComfyUI-BFSNodes](https://github.com/alisson-anjos/ComfyUI-BFSNodes)
+at commit `7af3fa561862f3fe6f1a04d0ac84240b14108519` (`ltx_identity_overlap.py`,
+`ltx_identity_multiangle.py`), under GNU GPL v3 (see this distribution's
+`LICENSE`). SDMLX supplies its own MLX projector/conditioning execution and
+does not install the BFS pack or redistribute its model assets. The optional
+[Best-FaceID projector weights](https://huggingface.co/Alissonerdx/LTX-Best-Face-ID)
+and InsightFace recognition/detection weights retain their separate upstream
+terms; code-license compatibility is not permission to redistribute weights.
+
+SDMLX can inspect supported local LTX-2.3 community checkpoints and convert
+their weights into an MLX-Q8 `.sdmlx` package. SDMLX does not bundle or
+redistribute the source checkpoints or LTX model weights. Each source model,
+finetune, merge, and LoRA remains subject to its own upstream terms.
+
+| Component | Upstream source | License / terms | Notes |
+| --- | --- | --- | --- |
+| LTX-2.3 architecture and weights | [Lightricks/LTX-2](https://github.com/Lightricks/LTX-2) | [LTX-2 Community License](https://github.com/Lightricks/LTX-2/blob/main/LICENSE) | Includes use restrictions and separate commercial terms for qualifying entities. SDMLX does not redistribute LTX weights. |
+| MLX LTX runtime | [dgrauet/ltx-2-mlx](https://github.com/dgrauet/ltx-2-mlx) | MIT | SDMLX vendors the runtime-only Python sources from `v0.14.19` / commit `1192051fd380e0501adb5f3c0e9a216e679cb123`; the upstream MIT license and notice are included. No model weights are bundled. |
+| MLX RIFE runtime | [xocialize/rife-mlx](https://github.com/xocialize/rife-mlx) | MIT | SDMLX vendors the inference-only Python subset from commit `764b89be56497fb26243d1de75f2957f3889e5d3`; the upstream MIT license and notice are included. |
+| RIFE 4.25 weights | [`mlx-community/RIFE-4.25`](https://huggingface.co/mlx-community/RIFE-4.25) | See upstream model card | External FP32 weights pinned to revision `6b650eaa5664aab280119511fe944861491aa15e`; resolved cache-first and not bundled by SDMLX. |
+| MLX package and mapping reference | [dgrauet/mlx-forge](https://github.com/dgrauet/mlx-forge) | Apache-2.0 | Behavioral reference for split packages, key normalization, convolution layout and target quantization. No source file is copied into SDMLX. |
+| Comfy quantization reference | [Comfy-Org/comfy-kitchen](https://github.com/Comfy-Org/comfy-kitchen) | Apache-2.0; referenced PyTorch AO portions use BSD-3-Clause | MXFP8/NVFP4 storage behavior was reconstructed independently in NumPy. SDMLX does not import or vendor Comfy Kitchen. |
+| GGUF reader/dequantizer | [ggml-org/llama.cpp/gguf-py](https://github.com/ggml-org/llama.cpp/tree/master/gguf-py) | MIT | Optional local reader for supported GGUF source contracts; validated with `gguf` 0.17.1 and 0.19.0. |
+| LTX-2 Gemma text encoder | [`mlx-community/gemma-3-12b-it-4bit`](https://huggingface.co/mlx-community/gemma-3-12b-it-4bit) | [Gemma Terms of Use](https://ai.google.dev/gemma/terms) | Gemma 3 12B MLX 4-bit, pinned by revision and downloaded from upstream on first use. The local container includes the required Gemma NOTICE. |
 
 ## Practical Guidance
 

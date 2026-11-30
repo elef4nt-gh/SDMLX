@@ -4,15 +4,19 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sdmlx"
-version = "0.1.23"
-description = "ComfyUI node suite for faster SDXL image generation on Apple Silicon with MLX."
+version = "0.3.0"
+description = "ComfyUI MLX node suite for image and video generation on Apple Silicon."
 license = { file = "LICENSE" }
 requires-python = ">=3.10"
 dependencies = [
-    "mlx>=0.10.0",
+    "mlx>=0.31.0",
+    "mlx-arsenal>=0.2.4",
+    "mlx-lm>=0.31.0",
     "safetensors",
     "huggingface_hub",
     "numpy",
+    "pillow>=10.4.0",
+    "imageio-ffmpeg==0.6.0",
     "transformers",
     "regex",
     "psutil",

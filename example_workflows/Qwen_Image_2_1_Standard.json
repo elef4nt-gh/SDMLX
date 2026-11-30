@@ -1,0 +1,425 @@
+{
+  "id": "faf7698c-d249-4c40-90ef-1d735049b830",
+  "revision": 0,
+  "last_node_id": 8,
+  "last_link_id": 10,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "SDMLX_CheckpointLoader",
+      "pos": [
+        40,
+        60
+      ],
+      "size": [
+        430,
+        150
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "sdmlx_model",
+          "type": "sdmlx_model",
+          "links": [
+            1
+          ]
+        },
+        {
+          "name": "mlx_clip",
+          "type": "mlx_clip",
+          "links": [
+            2,
+            3
+          ]
+        },
+        {
+          "name": "mlx_vae",
+          "type": "mlx_vae",
+          "links": [
+            4,
+            9
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "SDMLX_CheckpointLoader"
+      },
+      "widgets_values": [
+        "diffusion_models/qwen_image_2.1_bf16.safetensors",
+        "auto",
+        "auto"
+      ]
+    },
+    {
+      "id": 2,
+      "type": "SDMLX_CLIPTextEncode",
+      "pos": [
+        520,
+        60
+      ],
+      "size": [
+        430,
+        220
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "mlx_clip",
+          "type": "mlx_clip",
+          "link": 2
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "type": "mlx_conditioning",
+          "links": [
+            5
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "SDMLX_CLIPTextEncode"
+      },
+      "widgets_values": [
+        "A blue ceramic teapot on a wooden table beside a handwritten note reading \"SDMLX\". Soft daylight, detailed product photography."
+      ]
+    },
+    {
+      "id": 3,
+      "type": "SDMLX_CLIPTextEncode",
+      "pos": [
+        520,
+        330
+      ],
+      "size": [
+        430,
+        150
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "mlx_clip",
+          "type": "mlx_clip",
+          "link": 3
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "type": "mlx_conditioning",
+          "links": [
+            6
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "SDMLX_CLIPTextEncode"
+      },
+      "widgets_values": [
+        ""
+      ]
+    },
+    {
+      "id": 4,
+      "type": "EmptyLatentImage",
+      "pos": [
+        520,
+        540
+      ],
+      "size": [
+        315,
+        110
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            7
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "EmptyLatentImage"
+      },
+      "widgets_values": [
+        1024,
+        1024,
+        1
+      ]
+    },
+    {
+      "id": 5,
+      "type": "SDMLX_KSampler",
+      "pos": [
+        1010,
+        60
+      ],
+      "size": [
+        390,
+        475
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "sdmlx_model",
+          "type": "sdmlx_model",
+          "link": 1
+        },
+        {
+          "name": "mlx_vae",
+          "type": "mlx_vae",
+          "link": 4
+        },
+        {
+          "name": "positive",
+          "type": "mlx_conditioning",
+          "link": 5
+        },
+        {
+          "name": "negative",
+          "type": "mlx_conditioning",
+          "link": 6
+        },
+        {
+          "name": "latent_image",
+          "type": "LATENT",
+          "link": 7
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "links": []
+        },
+        {
+          "name": "latent",
+          "type": "mlx_latent",
+          "links": [
+            8
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "SDMLX_KSampler"
+      },
+      "widgets_values": [
+        42,
+        "fixed",
+        25,
+        1.0,
+        "euler",
+        "simple",
+        false,
+        1.0,
+        "None",
+        1.0,
+        "off",
+        false
+      ]
+    },
+    {
+      "id": 6,
+      "type": "SDMLX_VAEDecode",
+      "pos": [
+        1450,
+        60
+      ],
+      "size": [
+        300,
+        90
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "mlx_latent",
+          "type": "mlx_latent,LATENT",
+          "link": 8
+        },
+        {
+          "name": "mlx_vae",
+          "type": "mlx_vae",
+          "link": 9
+        }
+      ],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            10
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "SDMLX_VAEDecode"
+      },
+      "widgets_values": []
+    },
+    {
+      "id": 7,
+      "type": "SaveImage",
+      "pos": [
+        1800,
+        60
+      ],
+      "size": [
+        480,
+        540
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 10
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "SaveImage"
+      },
+      "widgets_values": [
+        "SDMLX_0.3/Qwen21_standard"
+      ]
+    },
+    {
+      "id": 8,
+      "type": "MarkdownNote",
+      "pos": [
+        20,
+        760
+      ],
+      "size": [
+        760,
+        720
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "title": "Qwen Image 2.1 — models & setup",
+      "properties": {
+        "Node name for S&R": "MarkdownNote"
+      },
+      "widgets_values": [
+        "# Qwen Image 2.1 · Standard T2I\n\n## Required models — download manually\n- **DiT:** [diffusion_models/qwen_image_2.1_bf16.safetensors](https://huggingface.co/Comfy-Org/Qwen-Image-2.1/blob/0217efd1d9c9452e84f6448903d6e21bfa171ffd/diffusion_models/qwen_image_2.1_bf16.safetensors)\n  → `models/diffusion_models/qwen_image_2.1_bf16.safetensors`.\n- **HF encoder, processor and VAE:** https://huggingface.co/Qwen/Qwen-Image-2.1/tree/790c92633540aa0cb11d9abf19eb46d861714758\n  Download `text_encoder/` (all four shards and index), `processor/`, `vae/`,\n  `scheduler/`, `model_index.json` and `LICENSE`. Preserve that structure under\n  `models/SDMLX/sources/Qwen-Image-2.1/`. The HF transformer folder is unnecessary.\n  Alternatively select the official Comfy single-file encoder and VAE using the shared component instructions in docs/MODEL_SETUP.md.\n\n## Run\nSelect the installed DiT or existing complete Qwen21 `.sdmlx` package in Universal Loader.\nIt supplies the matching CLIP/VAE. Edit Positive Prompt directly.\n**No Prompt Enhance.** 1024×1024, seed42, 25steps, CFG1, Euler/simple.\nSpectrum/Speed Patch/preview are off. Optional compatible LoRAs use the normal LoRA Loader.\nOutput preserves RGBA. No large weights are downloaded by this workflow.\n\nModel licenses and access conditions remain those of the linked authors.\n"
+      ]
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      0,
+      5,
+      0,
+      "sdmlx_model"
+    ],
+    [
+      2,
+      1,
+      1,
+      2,
+      0,
+      "mlx_clip"
+    ],
+    [
+      3,
+      1,
+      1,
+      3,
+      0,
+      "mlx_clip"
+    ],
+    [
+      4,
+      1,
+      2,
+      5,
+      1,
+      "mlx_vae"
+    ],
+    [
+      5,
+      2,
+      0,
+      5,
+      2,
+      "mlx_conditioning"
+    ],
+    [
+      6,
+      3,
+      0,
+      5,
+      3,
+      "mlx_conditioning"
+    ],
+    [
+      7,
+      4,
+      0,
+      5,
+      4,
+      "LATENT"
+    ],
+    [
+      8,
+      5,
+      1,
+      6,
+      0,
+      "mlx_latent"
+    ],
+    [
+      9,
+      1,
+      2,
+      6,
+      1,
+      "mlx_vae"
+    ],
+    [
+      10,
+      6,
+      0,
+      7,
+      0,
+      "IMAGE"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.65,
+      "offset": [
+        40,
+        40
+      ]
+    },
+    "sdmlx_release_candidate": "0.3.0"
+  },
+  "version": 0.4
+}

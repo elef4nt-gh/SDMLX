@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from .. import nodes
+from .. import NODE_CLASS_MAPPINGS, nodes
 
 
 def _handle(family: str) -> dict:
@@ -12,6 +12,10 @@ def _handle(family: str) -> dict:
         return {"model_family": "qwen-image-edit", "type": "qwen-image-edit"}
     if family == "flux1":
         return {"model_family": "flux1", "type": "flux1"}
+    if family == "ltx2":
+        return {"model_family": "ltx2", "type": "ltx2"}
+    if family == "qwen21-lab":
+        return {"model_family": "qwen21-lab", "family": "qwen-image-2.1-lab", "source": "unused"}
     return {"model_family": "flux2-klein", "type": "flux2-klein"}
 
 
@@ -22,11 +26,26 @@ def _conditioning(family: str) -> dict:
 
 
 class RuntimeFamilyResolverTests(unittest.TestCase):
+    def test_public_node_registry_contains_promoted_ltx2_conditioning(self):
+        # Registry growth is intentional. Test registration/display-name parity,
+        # not a stale total that rejects unrelated new model-family nodes.
+        from .. import NODE_DISPLAY_NAME_MAPPINGS
+        self.assertEqual(set(NODE_CLASS_MAPPINGS),set(NODE_DISPLAY_NAME_MAPPINGS))
+        self.assertIn("SDMLXQwen21Conditioning", NODE_CLASS_MAPPINGS)
+        self.assertIn("SDMLX_LTX2Conditioning", NODE_CLASS_MAPPINGS)
+        self.assertIn("SDMLXLTX2KeyframeConditioning", NODE_CLASS_MAPPINGS)
+        self.assertIn("SDMLXLTX2Sampler", NODE_CLASS_MAPPINGS)
+        self.assertNotIn("SDMLXLTX2DistilledSampler", NODE_CLASS_MAPPINGS)
+        self.assertNotIn("SDMLXLTX2DevSampler", NODE_CLASS_MAPPINGS)
+        self.assertIn("SDMLXRIFEFrameInterpolate", NODE_CLASS_MAPPINGS)
+
     def test_all_supported_families_resolve(self):
         self.assertEqual(nodes.sdmlx_runtime_family(_handle("sdxl")), "sdxl")
         self.assertEqual(nodes.sdmlx_runtime_family(_handle("qwen")), "qwen")
         self.assertEqual(nodes.sdmlx_runtime_family(_handle("flux1")), "flux1")
         self.assertEqual(nodes.sdmlx_runtime_family(_handle("flux2-klein")), "flux2-klein")
+        self.assertEqual(nodes.sdmlx_runtime_family(_handle("ltx2")), "ltx2")
+        self.assertEqual(nodes.sdmlx_runtime_family(_handle("qwen21-lab")), "qwen21-lab")
 
     def test_contradictory_markers_fail(self):
         with self.assertRaisesRegex(RuntimeError, "contradictory runtime family"):
@@ -63,7 +82,7 @@ class RuntimeFamilyResolverTests(unittest.TestCase):
 
     def test_standard_sampler_rejects_flux_families_before_sampling(self):
         sampler = nodes.SDMLX_KSampler()
-        for family in ("flux1", "flux2-klein"):
+        for family in ("flux1", "flux2-klein", "ltx2", "qwen21-lab"):
             with self.subTest(family=family), self.assertRaisesRegex(RuntimeError, "expected model family"):
                 sampler.sample(
                     _handle(family),

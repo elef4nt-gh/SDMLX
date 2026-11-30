@@ -1,0 +1,516 @@
+{
+  "id": "26a37a10-935f-47c4-9d24-2e591cee370a",
+  "revision": 0,
+  "last_node_id": 9,
+  "last_link_id": 8,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "SDMLX_CheckpointLoader",
+      "pos": [
+        40,
+        80
+      ],
+      "size": [
+        430,
+        120
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "sdmlx_model",
+          "type": "sdmlx_model",
+          "links": [
+            3
+          ]
+        },
+        {
+          "name": "mlx_clip",
+          "type": "mlx_clip",
+          "links": [
+            1,
+            2
+          ]
+        },
+        {
+          "name": "mlx_vae",
+          "type": "mlx_vae",
+          "links": [
+            4
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "SDMLX_CheckpointLoader"
+      },
+      "widgets_values": [
+        "diffusion_models/krea2/Krea-2-Turbo/turbo.safetensors",
+        "auto",
+        "Krea 2 Turbo"
+      ],
+      "title": "Krea 2 Turbo — Universal Loader"
+    },
+    {
+      "id": 4,
+      "type": "SDMLX_CLIPTextEncode",
+      "pos": [
+        550,
+        80
+      ],
+      "size": [
+        410,
+        240
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "mlx_clip",
+          "type": "mlx_clip",
+          "link": 1
+        },
+        {
+          "name": "text",
+          "type": "STRING",
+          "link": null,
+          "widget": {
+            "name": "text"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "mlx_conditioning",
+          "type": "mlx_conditioning",
+          "links": [
+            5
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "SDMLX_CLIPTextEncode"
+      },
+      "widgets_values": [
+        "A blue ceramic teapot on a wooden table beside a handwritten note reading \"SDMLX\". Soft daylight, detailed product photography."
+      ]
+    },
+    {
+      "id": 5,
+      "type": "SDMLX_CLIPTextEncode",
+      "pos": [
+        550,
+        390
+      ],
+      "size": [
+        410,
+        170
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "mlx_clip",
+          "type": "mlx_clip",
+          "link": 2
+        },
+        {
+          "name": "text",
+          "type": "STRING",
+          "link": null,
+          "widget": {
+            "name": "text"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "mlx_conditioning",
+          "type": "mlx_conditioning",
+          "links": [
+            6
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "SDMLX_CLIPTextEncode"
+      },
+      "widgets_values": [
+        ""
+      ]
+    },
+    {
+      "id": 6,
+      "type": "EmptyLatentImage",
+      "pos": [
+        550,
+        640
+      ],
+      "size": [
+        320,
+        120
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "width",
+          "type": "INT",
+          "link": null,
+          "widget": {
+            "name": "width"
+          }
+        },
+        {
+          "name": "height",
+          "type": "INT",
+          "link": null,
+          "widget": {
+            "name": "height"
+          }
+        },
+        {
+          "name": "batch_size",
+          "type": "INT",
+          "link": null,
+          "widget": {
+            "name": "batch_size"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            7
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "EmptyLatentImage"
+      },
+      "widgets_values": [
+        1024,
+        1024,
+        1
+      ]
+    },
+    {
+      "id": 7,
+      "type": "SDMLX_KSampler",
+      "pos": [
+        1080,
+        120
+      ],
+      "size": [
+        400,
+        450
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "sdmlx_model",
+          "type": "sdmlx_model",
+          "link": 3
+        },
+        {
+          "name": "mlx_vae",
+          "type": "mlx_vae",
+          "link": 4
+        },
+        {
+          "name": "positive",
+          "type": "mlx_conditioning",
+          "link": 5
+        },
+        {
+          "name": "negative",
+          "type": "mlx_conditioning",
+          "link": 6
+        },
+        {
+          "name": "latent_image",
+          "type": "LATENT",
+          "link": 7
+        },
+        {
+          "name": "seed",
+          "type": "INT",
+          "link": null,
+          "widget": {
+            "name": "seed"
+          }
+        },
+        {
+          "name": "steps",
+          "type": "INT",
+          "link": null,
+          "widget": {
+            "name": "steps"
+          }
+        },
+        {
+          "name": "cfg",
+          "type": "FLOAT",
+          "link": null,
+          "widget": {
+            "name": "cfg"
+          }
+        },
+        {
+          "name": "sampler_name",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "sampler_name"
+          }
+        },
+        {
+          "name": "scheduler",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "scheduler"
+          }
+        },
+        {
+          "name": "force_no_cfg",
+          "type": "BOOLEAN",
+          "link": null,
+          "widget": {
+            "name": "force_no_cfg"
+          }
+        },
+        {
+          "name": "denoise",
+          "type": "FLOAT",
+          "link": null,
+          "widget": {
+            "name": "denoise"
+          }
+        },
+        {
+          "name": "speed_patch",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "speed_patch"
+          }
+        },
+        {
+          "name": "patch_strength",
+          "type": "FLOAT",
+          "link": null,
+          "widget": {
+            "name": "patch_strength"
+          }
+        },
+        {
+          "name": "spectrum_acceleration",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "spectrum_acceleration"
+          }
+        },
+        {
+          "name": "preview",
+          "type": "BOOLEAN",
+          "link": null,
+          "widget": {
+            "name": "preview"
+          }
+        },
+        {
+          "name": "speed_patch_input",
+          "type": "sdmlx_speed_patch",
+          "link": null
+        },
+        {
+          "name": "spectrum_acceleration_advanced",
+          "type": "sdmlx_spectrum_acceleration",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "links": [
+            8
+          ]
+        },
+        {
+          "name": "latent",
+          "type": "mlx_latent",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "SDMLX_KSampler"
+      },
+      "widgets_values": [
+        42,
+        "fixed",
+        8,
+        1.0,
+        "euler",
+        "simple",
+        false,
+        1.0,
+        "None",
+        1.0,
+        "off",
+        false
+      ]
+    },
+    {
+      "id": 8,
+      "type": "SaveImage",
+      "pos": [
+        1580,
+        120
+      ],
+      "size": [
+        430,
+        400
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 8
+        },
+        {
+          "name": "filename_prefix",
+          "type": "STRING",
+          "link": null,
+          "widget": {
+            "name": "filename_prefix"
+          }
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "SaveImage"
+      },
+      "widgets_values": [
+        "SDMLX_0.3/Krea2_Turbo_standard"
+      ]
+    },
+    {
+      "id": 9,
+      "type": "MarkdownNote",
+      "pos": [
+        20,
+        760
+      ],
+      "size": [
+        760,
+        720
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "title": "Krea 2 Turbo — models & setup",
+      "properties": {
+        "Node name for S&R": "MarkdownNote"
+      },
+      "widgets_values": [
+        "# Krea 2 Turbo · Standard T2I\n\n## Required models — download manually\nSource: https://huggingface.co/krea/Krea-2-Turbo/tree/98e0fe118d17c9e3547fbb2e25acdbae2cadf7c7\n- [turbo.safetensors](https://huggingface.co/krea/Krea-2-Turbo/blob/98e0fe118d17c9e3547fbb2e25acdbae2cadf7c7/turbo.safetensors) → `models/diffusion_models/krea2/Krea-2-Turbo/turbo.safetensors`.\n- [text_encoder/model.safetensors](https://huggingface.co/krea/Krea-2-Turbo/blob/98e0fe118d17c9e3547fbb2e25acdbae2cadf7c7/text_encoder/model.safetensors) and the encoder config\n  → `models/text_encoders/krea2/Krea-2-Turbo/text_encoder/`.\n- [vae/diffusion_pytorch_model.safetensors](https://huggingface.co/krea/Krea-2-Turbo/blob/98e0fe118d17c9e3547fbb2e25acdbae2cadf7c7/vae/diffusion_pytorch_model.safetensors) and VAE config\n  → `models/vae/krea2/Krea-2-Turbo/vae/`.\n\n## Run\nUniversal Loader selects your installed Turbo checkpoint and packages its compatible\n**Qwen3-VL 4B** encoder and Qwen Image VAE, or reuses an existing complete Krea2 `.sdmlx` package.\nAll three handles come from that package. The explicit saved Turbo contract is retained for source imports.\n1024×1024, seed42, 8steps, CFG1, Euler/simple. No Spectrum, patch, references or prompt rewriting.\nChange the prompt directly. Ordinary LoRAs use the normal LoRA Loader.\nRaw is a different recipe and is not selected by this Turbo example.\nModel licenses remain those of the linked authors. No automatic weight download.\n"
+      ]
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      1,
+      4,
+      0,
+      "mlx_clip"
+    ],
+    [
+      2,
+      1,
+      1,
+      5,
+      0,
+      "mlx_clip"
+    ],
+    [
+      3,
+      1,
+      0,
+      7,
+      0,
+      "sdmlx_model"
+    ],
+    [
+      4,
+      1,
+      2,
+      7,
+      1,
+      "mlx_vae"
+    ],
+    [
+      5,
+      4,
+      0,
+      7,
+      2,
+      "mlx_conditioning"
+    ],
+    [
+      6,
+      5,
+      0,
+      7,
+      3,
+      "mlx_conditioning"
+    ],
+    [
+      7,
+      6,
+      0,
+      7,
+      4,
+      "LATENT"
+    ],
+    [
+      8,
+      7,
+      0,
+      8,
+      0,
+      "IMAGE"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.75,
+      "offset": [
+        50,
+        50
+      ]
+    },
+    "sdmlx_release_candidate": "0.3.0"
+  },
+  "version": 0.4
+}

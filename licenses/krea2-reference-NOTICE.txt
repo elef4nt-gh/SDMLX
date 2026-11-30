@@ -1,0 +1,23 @@
+Krea 2 reference adapter integration — SDMLX local experimental implementation.
+
+The MLX reference attention/geometry and node interfaces are adapted from:
+  Ostris, LLC, ComfyUI-Krea2-Ostris-Edit (2026), MIT.
+  https://github.com/ostris/ComfyUI-Krea2-Ostris-Edit
+  revision 7756566160c4a1b24bb1bd9f0ff3ced1a83d7547
+  License: Krea2-Ostris-MIT.txt
+
+  lbouaraba, comfyui-krea2edit, Apache License 2.0.
+  https://github.com/lbouaraba/comfyui-krea2edit
+  revision 86f886dac23013d88996e3a2e99093ba44d322fb
+  License: Krea2-Identity-Edit-Apache-2.0.txt
+
+Changes: native MLX transformer attention and Qwen3-VL inference; Suite handles,
+deferred encoder scheduling, normalized Suite latents, bounded image-aware
+conditioning cache, per-run reference K/V and adapter schedule invalidation.
+Original author interfaces/defaults and reference geometry retained.
+ComfyUI Qwen3-VL preprocessing/position semantics are independently implemented
+in grounding.py, within SDMLX's GPL-3.0 project license (see LICENSE).
+
+No model weights are included. ReID and Identity Edit weights and the Krea base
+are governed separately by their publishers' licenses, including the Krea 2
+Community License. Source compatibility tests are not a model quality claim.

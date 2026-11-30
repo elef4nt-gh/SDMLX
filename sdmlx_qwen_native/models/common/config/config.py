@@ -158,6 +158,10 @@ class Config:
             self._scheduler = LinearScheduler(self)
         elif (registered_scheduler := SCHEDULER_REGISTRY.get(self._scheduler_str, None)) is not None:
             self._scheduler = registered_scheduler(self)
+        elif self._scheduler_str in ("normal", "simple", "beta", "sgm_uniform", "exponential", "karras", "MOSSImageScheduler"):
+            from sdmlx_qwen_native.models.qwen.sampling import ComfyFlowScheduler
+            self._scheduler = ComfyFlowScheduler(self)
+            self._num_inference_steps = len(self._scheduler.timesteps)
         elif "." in self._scheduler_str:
             # this raises ValueError if scheduler is not importable
             scheduler_cls = try_import_external_scheduler(self._scheduler_str)

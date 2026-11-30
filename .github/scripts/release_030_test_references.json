@@ -1,0 +1,18 @@
+{
+  "krea2_lab/external_refs/ComfyUI-current/comfy/ldm/krea2/model.py": "5b85cb1882fc29bb0700d10b419df771ea9e7d76271a47974add4d44a1e0d149",
+  "krea2_lab/external_refs/ComfyUI-current/comfy/text_encoders/llama.py": "15f2c2104ee927afb5e0cccb8d342d6612d151897a6213300a133eebc23b1fc0",
+  "krea2_lab/external_refs/ComfyUI-current/comfy/text_encoders/qwen35.py": "b4e9f3a7b6055bb883981a5c81266029d24ec3ed4fae9c7e508e660957882546",
+  "krea2_lab/external_refs/ComfyUI-current/comfy/text_encoders/qwen3vl.py": "0e3b28f5ae0e9b255eddaa1a0c88745804969df4296c2a2d74e094d86e8f44b6",
+  "krea2_lab/external_refs/ComfyUI-current/comfy/text_encoders/qwen_vl.py": "3ac8d517b5adf33bd7c3c87c505cee79537dc5a3981a577f8d43bfe5eba80c16",
+  "krea2_lab/external_refs/identity-edit-20261011/__init__.py": "43c5f9aa2292bd4174dfe9aca0baa10d82713dafe2e04dd1ba2fde2ce89c3d39",
+  "krea2_lab/external_refs/identity-edit-20261011/adapter_header_v1_2.json": "1de0cef47102aa0024f94e6f05cf65b35f0cd9a08c8b61facc41ad5b8d21a8a4",
+  "krea2_lab/external_refs/krea-2-official/mmdit.py": "938d6b7191a137ff045d02320b2f8c7c01165f9b9f0ba9fd40942fc63d2c4d3a",
+  "krea2_lab/external_refs/ostris-edit-20261011/nodes.py": "63952781029bcd455c8855cbba3f3ff0696f9ed2fa9220c7033a215b04cc7d99",
+  "krea2_lab/external_refs/reid-20261011/adapter_header.json": "0b5a31368d05faf77bdf422949ce9113b415552e96908f77bd56825630fa034b",
+  "lab_snapshots/2026-10-15-ltx-timestep-prep/before-ltx2_sampling.py": "d33ab5e8555939e00ffd2da40ef4544f1b727802456ca14a531e063c3965f5d4",
+  "lab_snapshots/2026-10-16-ltx-sampler-modes/before/vendor/ti2vid_one_stage.py": "e8bd654addd7993d766f2e2a074ee8cfd04ee966fe78b8779f8d8ce5cbfbb732",
+  "lab_snapshots/2026-10-17-loader-workflow/before/ltx25_convert_worker.py": "72d815a6afec736a418387d1260bf96258f66bd43973cfb862359cd5262748e0",
+  "lab_snapshots/2026-10-17-loader-workflow/before/ltx25_lab.py": "71d1186cf645b9c70774c9b484b87d1d454046973b2b4a85cad3fd9bde7112e4",
+  "ltx2_lab/external_refs/bfsnodes-1.15.0-registry/source/ltx_identity_overlap.py": "a410bfe4f1b83416a04831a8bf5917e575ade8cbc333eb8ee8a5a559399128ff",
+  "ltx2_lab/external_refs/mlx-vlm-0.7.4/tokenizer.model": "1299c11d7cf632ef3b4e11937501358ada021bbdf7c47638d13c0ee982f2e79c"
+}

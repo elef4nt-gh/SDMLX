@@ -489,11 +489,7 @@ def sample_latents_spectrum(
     from .mlx_sd.sampler import SimpleEulerAncestralSampler, SimpleEulerSampler
 
     core.configure_mlx_memory_limits()
-    if width % 64 != 0 or height % 64 != 0:
-        raise ValueError(
-            f"SDMLX requires width and height to be divisible by 64, got {width}x{height}. "
-            "Use a preset size or choose Custom dimensions such as 768, 1024, or 1344."
-        )
+    width, height = core.validate_sdxl_sampling_dimensions(width, height)
 
     start_time = time.perf_counter()
     loras = mlx_model.get("loras", [])

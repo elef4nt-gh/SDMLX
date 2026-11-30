@@ -1,0 +1,492 @@
+{
+  "id": "245c2156-6f8d-49cf-bd1c-5bdc3720f20a",
+  "revision": 0,
+  "last_node_id": 9,
+  "last_link_id": 12,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "SDMLX_CheckpointLoader",
+      "pos": [
+        40,
+        60
+      ],
+      "size": [
+        430,
+        150
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "sdmlx_model",
+          "type": "sdmlx_model",
+          "links": [
+            1
+          ]
+        },
+        {
+          "name": "mlx_clip",
+          "type": "mlx_clip",
+          "links": [
+            2
+          ]
+        },
+        {
+          "name": "mlx_vae",
+          "type": "mlx_vae",
+          "links": [
+            6,
+            11
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "SDMLX_CheckpointLoader"
+      },
+      "widgets_values": [
+        "diffusion_models/moss_image_sft_bf16.safetensors",
+        "auto",
+        "auto"
+      ]
+    },
+    {
+      "id": 2,
+      "type": "SDMLX_CLIPTextEncode",
+      "pos": [
+        520,
+        60
+      ],
+      "size": [
+        430,
+        220
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "mlx_clip",
+          "type": "mlx_clip",
+          "link": 4
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "type": "mlx_conditioning",
+          "links": [
+            7
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "SDMLX_CLIPTextEncode"
+      },
+      "widgets_values": [
+        "A blue ceramic teapot on a wooden table beside a handwritten note reading \"SDMLX\". Soft daylight, detailed product photography."
+      ]
+    },
+    {
+      "id": 3,
+      "type": "SDMLX_CLIPTextEncode",
+      "pos": [
+        520,
+        330
+      ],
+      "size": [
+        430,
+        150
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "mlx_clip",
+          "type": "mlx_clip",
+          "link": 5
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "type": "mlx_conditioning",
+          "links": [
+            8
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "SDMLX_CLIPTextEncode"
+      },
+      "widgets_values": [
+        ""
+      ]
+    },
+    {
+      "id": 4,
+      "type": "EmptyLatentImage",
+      "pos": [
+        520,
+        540
+      ],
+      "size": [
+        315,
+        110
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            9
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "EmptyLatentImage"
+      },
+      "widgets_values": [
+        1024,
+        1024,
+        1
+      ]
+    },
+    {
+      "id": 5,
+      "type": "SDMLX_KSampler",
+      "pos": [
+        1010,
+        60
+      ],
+      "size": [
+        390,
+        475
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "sdmlx_model",
+          "type": "sdmlx_model",
+          "link": 3
+        },
+        {
+          "name": "mlx_vae",
+          "type": "mlx_vae",
+          "link": 6
+        },
+        {
+          "name": "positive",
+          "type": "mlx_conditioning",
+          "link": 7
+        },
+        {
+          "name": "negative",
+          "type": "mlx_conditioning",
+          "link": 8
+        },
+        {
+          "name": "latent_image",
+          "type": "LATENT",
+          "link": 9
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "links": []
+        },
+        {
+          "name": "latent",
+          "type": "mlx_latent",
+          "links": [
+            10
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "SDMLX_KSampler"
+      },
+      "widgets_values": [
+        42,
+        "fixed",
+        8,
+        1.0,
+        "euler",
+        "MOSSImageScheduler",
+        false,
+        1.0,
+        "None",
+        1.0,
+        "off",
+        false
+      ]
+    },
+    {
+      "id": 6,
+      "type": "SDMLX_VAEDecode",
+      "pos": [
+        1450,
+        60
+      ],
+      "size": [
+        300,
+        90
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "mlx_latent",
+          "type": "mlx_latent,LATENT",
+          "link": 10
+        },
+        {
+          "name": "mlx_vae",
+          "type": "mlx_vae",
+          "link": 11
+        }
+      ],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            12
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "SDMLX_VAEDecode"
+      },
+      "widgets_values": []
+    },
+    {
+      "id": 7,
+      "type": "SaveImage",
+      "pos": [
+        1800,
+        60
+      ],
+      "size": [
+        480,
+        540
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 12
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "SaveImage"
+      },
+      "widgets_values": [
+        "SDMLX_0.3/MOSS_DMD8"
+      ]
+    },
+    {
+      "id": 8,
+      "type": "SDMLX_LoraLoader",
+      "pos": [
+        40,
+        280
+      ],
+      "size": [
+        430,
+        160
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "sdmlx_model",
+          "type": "sdmlx_model",
+          "link": 1
+        },
+        {
+          "name": "mlx_clip",
+          "type": "mlx_clip",
+          "link": 2
+        }
+      ],
+      "outputs": [
+        {
+          "name": "sdmlx_model",
+          "type": "sdmlx_model",
+          "links": [
+            3
+          ]
+        },
+        {
+          "name": "mlx_clip",
+          "type": "mlx_clip",
+          "links": [
+            4,
+            5
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "SDMLX_LoraLoader"
+      },
+      "widgets_values": [
+        "MOSS_Image_SFT_8_steps_dmd_v0.1.safetensors",
+        1.0,
+        true
+      ]
+    },
+    {
+      "id": 9,
+      "type": "MarkdownNote",
+      "pos": [
+        20,
+        760
+      ],
+      "size": [
+        760,
+        720
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "title": "MOSS Image — models & setup",
+      "properties": {
+        "Node name for S&R": "MarkdownNote"
+      },
+      "widgets_values": [
+        "# MOSS Image · BF16 DMD8\n\n## Required models — download manually\n- [diffusion_models/moss_image_sft_bf16.safetensors](https://huggingface.co/Comfy-Org/MOSS-Image/blob/530a4c94f92c35ef6818b1b035a983fe9dcf5f54/diffusion_models/moss_image_sft_bf16.safetensors)\n  → `models/diffusion_models/moss_image_sft_bf16.safetensors`.\n- [text_encoders/qwen3.5_9b_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/MOSS-Image/blob/530a4c94f92c35ef6818b1b035a983fe9dcf5f54/text_encoders/qwen3.5_9b_int8_convrot.safetensors)\n  → `models/text_encoders/qwen3.5_9b_int8_convrot.safetensors`.\n- **Exact small VAE:** [vae/diffusion_pytorch_model.safetensors](https://huggingface.co/OpenMOSS-Team/MOSS-Image-SFT/blob/fc5de0d56fc910cbca6f6625a70f5f582b26deb1/vae/diffusion_pytorch_model.safetensors)\n  → `models/vae/moss_image_small_vae.safetensors` (rename only).\n- **DMD8 only:** [lora.safetensors](https://huggingface.co/lodestones/MOSS-Image-SFT-8-steps-dmd/blob/f95df83b5e90ae91ea412434b3f9b7f1c8c6314f/lora.safetensors)\n  → `models/loras/MOSS_Image_SFT_8_steps_dmd_v0.1.safetensors`.\n  Use `lora.safetensors`, not the different `lora_latest.safetensors`.\n\n## Run\nUniversal Loader supplies the matching CLIP/VAE and creates an independent `.sdmlx` package.\nAn existing complete MOSS package is equally valid. Edit Positive Prompt directly.\n1024×1024, seed42, 8steps, CFG1, original DMD LoRA strength1, **euler/MOSSImageScheduler** (OpenMOSS reference curve).\nBF16 model path; FP32 Euler/VAE boundaries are preserved. No Spectrum or additional Speed Patch.\nDMD8 uses the ordinary LoRA Loader; do not apply the adapter twice.\nModel licenses remain those of the linked authors. No automatic weight download.\n"
+      ]
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      0,
+      8,
+      0,
+      "sdmlx_model"
+    ],
+    [
+      2,
+      1,
+      1,
+      8,
+      1,
+      "mlx_clip"
+    ],
+    [
+      3,
+      8,
+      0,
+      5,
+      0,
+      "sdmlx_model"
+    ],
+    [
+      4,
+      8,
+      1,
+      2,
+      0,
+      "mlx_clip"
+    ],
+    [
+      5,
+      8,
+      1,
+      3,
+      0,
+      "mlx_clip"
+    ],
+    [
+      6,
+      1,
+      2,
+      5,
+      1,
+      "mlx_vae"
+    ],
+    [
+      7,
+      2,
+      0,
+      5,
+      2,
+      "mlx_conditioning"
+    ],
+    [
+      8,
+      3,
+      0,
+      5,
+      3,
+      "mlx_conditioning"
+    ],
+    [
+      9,
+      4,
+      0,
+      5,
+      4,
+      "LATENT"
+    ],
+    [
+      10,
+      5,
+      1,
+      6,
+      0,
+      "mlx_latent"
+    ],
+    [
+      11,
+      1,
+      2,
+      6,
+      1,
+      "mlx_vae"
+    ],
+    [
+      12,
+      6,
+      0,
+      7,
+      0,
+      "IMAGE"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.65,
+      "offset": [
+        40,
+        40
+      ]
+    },
+    "sdmlx_release_candidate": "0.3.0"
+  },
+  "version": 0.4
+}

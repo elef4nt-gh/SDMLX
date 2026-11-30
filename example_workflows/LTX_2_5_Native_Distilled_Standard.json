@@ -1,0 +1,513 @@
+{
+  "last_node_id": 9,
+  "last_link_id": 12,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "SDMLX_CheckpointLoader",
+      "pos": [
+        20,
+        20
+      ],
+      "size": [
+        360,
+        180
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "sdmlx_model",
+          "type": "sdmlx_model",
+          "links": [
+            5
+          ]
+        },
+        {
+          "name": "mlx_clip",
+          "type": "mlx_clip",
+          "links": []
+        },
+        {
+          "name": "mlx_vae",
+          "type": "mlx_vae",
+          "links": [
+            9
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "SDMLX_CheckpointLoader"
+      },
+      "widgets_values": [
+        "sdmlx/LTX-2.5/ltx-2.5-distilled-mlx-q8-lab.sdmlx",
+        "auto",
+        "auto"
+      ],
+      "title": "LTX-2.5 Native Distilled (Lab)"
+    },
+    {
+      "id": 2,
+      "type": "SDMLX_CLIPLoader",
+      "pos": [
+        20,
+        250
+      ],
+      "size": [
+        360,
+        180
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "mlx_clip",
+          "type": "mlx_clip",
+          "links": [
+            1,
+            2
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "SDMLX_CLIPLoader"
+      },
+      "widgets_values": [
+        "sdmlx/LTX-2.5/ltx-2.5-distilled-mlx-q8-lab.sdmlx [Gemma4 LTX-2.5 Lab]",
+        "ltx2"
+      ]
+    },
+    {
+      "id": 3,
+      "type": "SDMLX_CLIPTextEncode",
+      "pos": [
+        440,
+        20
+      ],
+      "size": [
+        400,
+        210
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "mlx_clip",
+          "type": "mlx_clip",
+          "link": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "mlx_conditioning",
+          "type": "mlx_conditioning",
+          "links": [
+            3
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "SDMLX_CLIPTextEncode"
+      },
+      "widgets_values": [
+        "A small sailboat crosses a calm alpine lake at sunrise. Gentle water sounds, steady camera."
+      ],
+      "title": "Positive Prompt"
+    },
+    {
+      "id": 4,
+      "type": "SDMLX_CLIPTextEncode",
+      "pos": [
+        440,
+        280
+      ],
+      "size": [
+        360,
+        180
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "mlx_clip",
+          "type": "mlx_clip",
+          "link": 2
+        }
+      ],
+      "outputs": [
+        {
+          "name": "mlx_conditioning",
+          "type": "mlx_conditioning",
+          "links": [
+            4
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "SDMLX_CLIPTextEncode"
+      },
+      "widgets_values": [
+        ""
+      ],
+      "title": "Negative — leer lassen (kein CFG)"
+    },
+    {
+      "id": 5,
+      "type": "SDMLX_LTX2Conditioning",
+      "pos": [
+        900,
+        20
+      ],
+      "size": [
+        360,
+        280
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "positive",
+          "type": "mlx_conditioning",
+          "link": 3
+        },
+        {
+          "name": "negative",
+          "type": "mlx_conditioning",
+          "link": 4
+        }
+      ],
+      "outputs": [
+        {
+          "name": "positive",
+          "type": "mlx_conditioning",
+          "links": [
+            6
+          ]
+        },
+        {
+          "name": "negative",
+          "type": "mlx_conditioning",
+          "links": [
+            7
+          ]
+        },
+        {
+          "name": "latent",
+          "type": "mlx_latent",
+          "links": [
+            8
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "SDMLX_LTX2Conditioning"
+      },
+      "widgets_values": [
+        704,
+        448,
+        25,
+        24.0,
+        1.0
+      ]
+    },
+    {
+      "id": 6,
+      "type": "SDMLXLTX2Sampler",
+      "pos": [
+        1320,
+        20
+      ],
+      "size": [
+        350,
+        330
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "sdmlx_model",
+          "type": "sdmlx_model",
+          "link": 5
+        },
+        {
+          "name": "positive",
+          "type": "mlx_conditioning",
+          "link": 6
+        },
+        {
+          "name": "negative",
+          "type": "mlx_conditioning",
+          "link": 7
+        },
+        {
+          "name": "latent_image",
+          "type": "mlx_latent",
+          "link": 8
+        },
+        {
+          "name": "mlx_vae",
+          "type": "mlx_vae",
+          "link": 9
+        }
+      ],
+      "outputs": [
+        {
+          "name": "frames",
+          "type": "IMAGE",
+          "links": [
+            10
+          ]
+        },
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "links": [
+            11
+          ]
+        },
+        {
+          "name": "latent",
+          "type": "mlx_latent",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "SDMLXLTX2Sampler"
+      },
+      "widgets_values": [
+        42,
+        "fixed",
+        "distilled",
+        30,
+        3.0,
+        1.0,
+        8,
+        3,
+        "euler",
+        "euler",
+        "distilled curve",
+        -1.0,
+        -1.0,
+        "Half → Full"
+      ],
+      "title": "LTX-2.5 — Native 8+3 (Lab)"
+    },
+    {
+      "id": 7,
+      "type": "CreateVideo",
+      "pos": [
+        1720,
+        260
+      ],
+      "size": [
+        360,
+        180
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 10
+        },
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "link": 11
+        }
+      ],
+      "outputs": [
+        {
+          "name": "VIDEO",
+          "type": "VIDEO",
+          "links": [
+            12
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "CreateVideo"
+      },
+      "widgets_values": [
+        24.0
+      ]
+    },
+    {
+      "id": 8,
+      "type": "SaveVideo",
+      "pos": [
+        2140,
+        20
+      ],
+      "size": [
+        460,
+        380
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "link": 12
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "SaveVideo"
+      },
+      "widgets_values": [
+        "SDMLX_0.3/LTX25_native_distilled",
+        "auto",
+        "auto"
+      ]
+    },
+    {
+      "id": 9,
+      "type": "MarkdownNote",
+      "pos": [
+        20,
+        760
+      ],
+      "size": [
+        760,
+        720
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "title": "LTX-2.5 — models & setup",
+      "properties": {
+        "Node name for S&R": "MarkdownNote"
+      },
+      "widgets_values": [
+        "# LTX-2.5 · Native Distilled T2V\n\n## Required model bundle — download manually\nhttps://huggingface.co/dgrauet/ltx-2.5-mlx-q8/tree/746ca9aacb697d2c739f544d68b584214dedcc75\nGet access personally if required. Download the pinned **Distilled + Conv** subset,\nincluding its **Gemma4** encoder, tokenizer, connector, codecs and upscaler1.0.\nThe exact file list and sizes are in Suite `ltx25_lab.py:SOURCE_FILES`.\nThen package the local download with `tools/package_ltx25_local.py` (see Suite setup guide).\nDo not merely rename the folder: a validated manifest is required.\nTarget: `models/SDMLX/LTX-2.5/ltx-2.5-distilled-mlx-q8-lab.sdmlx/`.\n\n## Run\nUniversal Loader: native2.5 package. CLIP Loader: **the same package** with\n`[Gemma4 LTX-2.5 Lab]`, `type=ltx2`. The historical internal suffix stays compatible.\nNo Gemma3 replacement. Edit Positive Prompt; leave Negative Prompt empty.\n704×448,25frames,24fps,seed42. Native8+3 stages, native upscaler1.0; no CFG/STG.\nSampler `distilled` selects the existing native execution. Dev/custom fields do not apply to2.5.\nNo MSR, FaceID, Redgraft or extra LoRA in this standard example.\n\n## Runtime / status\nThe existing isolated pinned LTX-2.5 runtime must be installed separately.\nModel files alone do not install it. See the Suite manual setup guide.\nNo automatic weight download. Model licenses/access conditions remain those of their authors.\n"
+      ]
+    }
+  ],
+  "links": [
+    [
+      1,
+      2,
+      0,
+      3,
+      0,
+      "mlx_clip"
+    ],
+    [
+      2,
+      2,
+      0,
+      4,
+      0,
+      "mlx_clip"
+    ],
+    [
+      3,
+      3,
+      0,
+      5,
+      0,
+      "mlx_conditioning"
+    ],
+    [
+      4,
+      4,
+      0,
+      5,
+      1,
+      "mlx_conditioning"
+    ],
+    [
+      5,
+      1,
+      0,
+      6,
+      0,
+      "sdmlx_model"
+    ],
+    [
+      6,
+      5,
+      0,
+      6,
+      1,
+      "mlx_conditioning"
+    ],
+    [
+      7,
+      5,
+      1,
+      6,
+      2,
+      "mlx_conditioning"
+    ],
+    [
+      8,
+      5,
+      2,
+      6,
+      3,
+      "mlx_latent"
+    ],
+    [
+      9,
+      1,
+      2,
+      6,
+      4,
+      "mlx_vae"
+    ],
+    [
+      10,
+      6,
+      0,
+      7,
+      0,
+      "IMAGE"
+    ],
+    [
+      11,
+      6,
+      1,
+      7,
+      1,
+      "AUDIO"
+    ],
+    [
+      12,
+      7,
+      0,
+      8,
+      0,
+      "VIDEO"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.65,
+      "offset": [
+        30,
+        30
+      ]
+    },
+    "sdmlx_ltx25_profile": "ltx25_lab_native_distilled",
+    "sdmlx_release_candidate": "0.3.0"
+  },
+  "version": 0.4
+}
