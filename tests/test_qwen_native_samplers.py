@@ -12,6 +12,7 @@ import numpy as np
 import torch
 
 from .. import qwen21_nodes, qwen21_assets, qwen_nodes
+from ..native_samplers.flow import FlowStep
 from ..qwen21_native import runtime, residency
 from ..qwen21_native.native.model.qwen21_transformer import qwen21_transformer
 from ..qwen21_native.native.model.qwen21_vae import qwen21_vae
@@ -79,13 +80,16 @@ class QwenNativeSamplerTests(unittest.TestCase):
                     trace = (name, references, scheduler) == ('euler_ancestral', True, 'manual')
                     frames = []
                     native_frames = []
-                    original_step = runtime.FlowStep.step
+                    noise_trace = []
+                    original_step = FlowStep.step
                     def trace_step(solver, index, x, denoised, **kw):
                         out = original_step(solver, index, x, denoised, **kw)
                         if trace:
                             frames.append([np.array(v) for v in (x, x.astype(mx.bfloat16).astype(mx.float32), denoised, out)])
+                            if kw["noise"] is not None:
+                                noise_trace.append(np.array(kw["noise"]))
                         return out
-                    with mock.patch.object(runtime.FlowStep, 'step', trace_step), mock.patch.object(runtime.residency, 'source_key', return_value=('tiny',)), \
+                    with mock.patch.object(FlowStep, 'step', trace_step), mock.patch.object(runtime.residency, 'source_key', return_value=('tiny',)), \
                          mock.patch.object(runtime, 'validate_source', return_value=('/source', {})), \
                          mock.patch.object(runtime, 'load_component', side_effect=lambda r, n, m, interrupt: Model() if n == 'transformer' else VAE()), \
                          mock.patch.object(runtime, 'encode_text', return_value=[mx.array([[.5]])]), \
@@ -103,7 +107,12 @@ class QwenNativeSamplerTests(unittest.TestCase):
                     model_sampling = Sampling(SimpleNamespace(sampling_settings={'shift': .69}))
                     pack = lambda x: x.permute(0, 2, 3, 1).reshape(1, 4, 64)
                     native_draw = native.default_noise_sampler(torch.zeros_like(torch.from_numpy(initial)), seed=43)
-                    draw = lambda a, b: pack(native_draw(a, b))
+                    ref_noise = []
+                    def draw(a,b):
+                        value = pack(native_draw(a,b))
+                        if trace:
+                            ref_noise.append(value.numpy())
+                        return value
                     def velocity(x, sigma):
                         base = x.to(torch.bfloat16).float() * .125
                         pos = base + .5 + (.25 if references else 0.)
@@ -114,6 +123,12 @@ class QwenNativeSamplerTests(unittest.TestCase):
                         return guided
                     expected = oracle(name, pack(torch.from_numpy(initial)), curve, model_sampling, velocity, draw)
                     if trace:
+                        for i,(a,b) in enumerate(zip(noise_trace,ref_noise)):
+                            s,f = torch.tensor(curve[i:i+2])
+                            down = f * (1+(f/s-1))
+                            v = f**2 - down**2 * (1-f)**2 / (1-down)**2
+                            print("QTRACE coeff",i, float(down/s),float((1-f)/(1-down)),float(v),float(v**.5),
+                                  float(a[0,3,56]),float(np.max(abs(a-b))),flush=True)
                         for step, (m, ref) in enumerate(zip(frames,native_frames)):
                             ref = [*ref, native_frames[step+1][0] if step+1<len(frames) else expected.numpy()]
                             print("QTRACE sampler", step,
