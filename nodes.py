@@ -166,7 +166,7 @@ SDMLX_CONDITIONING_GUARD = not sdmlx_env_flag("SDMLX_DISABLE_CONDITIONING_GUARD"
 SDMLX_NAN_DIAGNOSTICS = sdmlx_env_flag("SDMLX_NAN_DIAGNOSTICS")
 SDMLX_CONDITIONING_DIAGNOSTICS_HEADER_PRINTED = False
 TIMING_LOGS_ENABLED = SDMLX_VERBOSE_LOGS
-CONDITIONING_CACHE_VERSION = "prompt-weights-v4"
+CONDITIONING_CACHE_VERSION = "prompt-weights-v5"
 MEMORY_CACHE_POLICY = {
     "mode": "balanced",
     "reserve_gb": None,
@@ -6198,6 +6198,16 @@ def get_clip_g_tokenizer():
     return get_tokenizer("openai/clip-vit-large-patch14")
 
 
+# Pad token for SDXL CLIP-G windows. None keeps the tokenizer's own pad id (the end token,
+# 49407) for both encoders, as SDMLX has always done. ComfyUI's SDXLClipGTokenizer pads
+# CLIP-G with 0 instead (pad_with_end=False); that is a separate, opt-in parity change.
+SDXL_CLIP_G_PAD_TOKEN_ID = None
+
+
+def sdxl_clip_pad_token_id(is_g):
+    return SDXL_CLIP_G_PAD_TOKEN_ID if is_g else None
+
+
 def get_clip_model(cache_key, weights, is_g=False):
     from .mlx_sd.clip import CLIPTextModel
     from .mlx_sd.config import CLIPTextModelConfig
@@ -6771,11 +6781,11 @@ def controlnet_residuals_for_step(
     return down_sum, mid_sum
 
 
-def get_step_denoiser(cache_key, unet, compute_dtype, use_cfg, use_compiled):
+def get_step_denoiser(cache_key, unet, compute_dtype, use_cfg, use_compiled, seq_len=None):
     if not use_compiled:
         return None
 
-    key = (cache_key, "step_denoise", compute_dtype, bool(use_cfg))
+    key = (cache_key, "step_denoise", compute_dtype, bool(use_cfg), seq_len)
     if key not in COMPILED_STEP_DENOISERS:
         dtype = precision_dtype(compute_dtype)
 
@@ -7378,9 +7388,11 @@ def _select_conditioning_layer(output, use_last_layer):
 
 def _blend_toward_empty(hidden, weight_rows, empty, label=""):
     """Blend `hidden` toward/away from `empty` per-token by `weight_rows` (a list of
-    per-sequence python weight lists, one row per batch item). Skips the blend entirely
-    when every weight is 1.0 so plain unweighted prompts stay bit-identical -- the blend
-    is a no-op in exact arithmetic but not under fp16 rounding."""
+    per-sequence python weight lists, one row per batch item), matching ComfyUI's
+    `ClipTokenWeightEncoder.encode_token_weights`: only positions whose weight != 1.0 are
+    rewritten as (hidden - empty) * weight + empty. Every weight-1.0 position -- including
+    whole unweighted rows batched next to a weighted one -- keeps its original value
+    bit-for-bit; the blend is a no-op there in exact arithmetic but not under fp16 rounding."""
     flat = [w for row in weight_rows for w in row]
     non_unity = [w for w in flat if w != 1.0]
     if not non_unity:
@@ -7388,7 +7400,10 @@ def _blend_toward_empty(hidden, weight_rows, empty, label=""):
             print(f"SDMLX Emphasis Diagnostics [{label}]: all weights == 1.0, blend skipped.")
         return hidden
     weights = mx.array(weight_rows, dtype=mx.float32)[:, :, None]
-    blended = (empty + weights * (hidden - empty)).astype(hidden.dtype)
+    hidden_f32 = hidden.astype(mx.float32)
+    empty_f32 = empty.astype(mx.float32)
+    blended = ((hidden_f32 - empty_f32) * weights + empty_f32).astype(hidden.dtype)
+    blended = mx.where(weights != 1.0, blended, hidden)
     if SDMLX_EMPHASIS_DIAGNOSTICS:
         delta_norm = mlx_rms(blended.astype(mx.float32) - hidden.astype(mx.float32))
         hidden_norm = mlx_rms(hidden.astype(mx.float32))
@@ -7414,13 +7429,55 @@ def get_empty_conditioning_hidden(cache_key, clip_model, tokenizer, is_g, use_la
     cached = EMPTY_CONDITIONING_CACHE.get(key)
     if cached is not None:
         return cached
-    ids, _weights = tokenize_with_weights(tokenizer, "")
+    ids, _weights = tokenize_with_weights(tokenizer, "", pad_token_id=sdxl_clip_pad_token_id(is_g))
     tokens = mx.array([ids])
     output = clip_model(tokens)
     hidden = _select_conditioning_layer(output, use_last_layer)
     mx.eval(hidden)
     EMPTY_CONDITIONING_CACHE[key] = hidden
     return hidden
+
+
+def cfg_cond_common_length(len_a, len_b):
+    """ComfyUI's CONDCrossAttn rule for batching two cross-attention sequences of different
+    lengths: both are repeated whole to lcm(len_a, len_b), but only when that needs at most
+    4 repeats of the shorter one (`CONDCrossAttn.can_concat`); otherwise ComfyUI runs them
+    as separate model calls. Returns the common length, or None when ComfyUI would not batch."""
+    if len_a == len_b:
+        return len_a
+    common = math.lcm(len_a, len_b)
+    if common // min(len_a, len_b) > 4:
+        return None
+    return common
+
+
+def repeat_cond_to_length(cond, target_len):
+    """Repeat a (batch, seq, dim) conditioning tensor *whole* along the sequence axis up to
+    `target_len` (a multiple of its length), exactly like ComfyUI's CONDCrossAttn.concat.
+    Repeating every key/value the same number of times leaves the cross-attention softmax
+    mathematically unchanged (only floating-point rounding can differ), unlike padding with
+    a copy of only the last 77-token window, which gives that window's text extra weight."""
+    current_len = cond.shape[1]
+    if current_len == target_len:
+        return cond
+    if target_len % current_len:
+        raise ValueError(f"SDMLX: cannot repeat a {current_len}-token conditioning to {target_len} tokens.")
+    return mx.concatenate([cond] * (target_len // current_len), axis=1)
+
+
+def batchable_cfg_conds(pos_cond, neg_cond, force=False):
+    """Return (pos, neg) repeated to a common length for one batched CFG UNet call, following
+    ComfyUI's rule, or None when ComfyUI would run them as two separate passes. `force`
+    batches anyway (to lcm) for paths that only support a single batched call; repeating is
+    mathematically neutral in cross-attention (IP-Adapter is a separate attention term), so
+    this changes cost and rounding, not the math."""
+    len_pos, len_neg = pos_cond.shape[1], neg_cond.shape[1]
+    common = cfg_cond_common_length(len_pos, len_neg)
+    if common is None:
+        if not force:
+            return None
+        common = math.lcm(len_pos, len_neg)
+    return repeat_cond_to_length(pos_cond, common), repeat_cond_to_length(neg_cond, common)
 
 
 def encode_text_pair(mlx_clip, positive_text, negative_text, conditioning_mode="normal"):
@@ -7440,64 +7497,47 @@ def encode_text_pair(mlx_clip, positive_text, negative_text, conditioning_mode="
     tokenizer_g = get_clip_g_tokenizer()
     use_last_g = conditioning_mode == "clip_g_last"
 
-    # Prompts longer than one 77-token CLIP window are split into multiple windows here
-    # (matching ComfyUI's own handling of long prompts) rather than silently truncated.
-    # Positive and negative are padded to the same chunk count with empty (all-pad) chunks
-    # so they can still be batched together into one CLIP forward call per chunk.
-    chunks_l_pos = tokenize_with_weights_chunks(tokenizer_l, positive_text)
-    chunks_l_neg = tokenize_with_weights_chunks(tokenizer_l, negative_text)
-    chunks_g_pos = tokenize_with_weights_chunks(tokenizer_g, positive_text)
-    chunks_g_neg = tokenize_with_weights_chunks(tokenizer_g, negative_text)
-    num_chunks = max(len(chunks_l_pos), len(chunks_l_neg), len(chunks_g_pos), len(chunks_g_neg))
-    empty_chunk_l = tokenize_with_weights_chunks(tokenizer_l, "")[0]
-    empty_chunk_g = tokenize_with_weights_chunks(tokenizer_g, "")[0]
-    chunks_l_pos += [empty_chunk_l] * (num_chunks - len(chunks_l_pos))
-    chunks_l_neg += [empty_chunk_l] * (num_chunks - len(chunks_l_neg))
-    chunks_g_pos += [empty_chunk_g] * (num_chunks - len(chunks_g_pos))
-    chunks_g_neg += [empty_chunk_g] * (num_chunks - len(chunks_g_neg))
-
-    # Emphasis syntax -- (text:weight)/(text)/[text] -- blends each token's contextualized
-    # embedding toward/away from its embedding in an unweighted ("empty prompt") encoding,
-    # by that token's weight. Unweighted tokens have weight 1.0, which is a no-op here.
+    # Prompts longer than one 77-token CLIP window are split into multiple windows (packed
+    # the way ComfyUI's tokenizer packs them) rather than silently truncated. Positive and
+    # negative keep their own window counts, as two separate ComfyUI CLIPTextEncode nodes
+    # would; the sampler reconciles different lengths the way ComfyUI does (whole-sequence
+    # repeat to a common length, see cfg_cond_common_length).
     empty_l = get_empty_conditioning_hidden(mlx_clip["cache_key"], clip_l, tokenizer_l, is_g=False, use_last_layer=False)
     empty_g = get_empty_conditioning_hidden(mlx_clip["cache_key"], clip_g, tokenizer_g, is_g=True, use_last_layer=use_last_g)
 
-    hidden_l_chunks = []
-    hidden_g_chunks = []
-    pooled = None
-    for i in range(num_chunks):
-        ids_l_pos, w_l_pos = chunks_l_pos[i]
-        ids_l_neg, w_l_neg = chunks_l_neg[i]
-        ids_g_pos, w_g_pos = chunks_g_pos[i]
-        ids_g_neg, w_g_neg = chunks_g_neg[i]
+    def encode_side(text, side):
+        chunks_l = tokenize_with_weights_chunks(tokenizer_l, text, pad_token_id=sdxl_clip_pad_token_id(False))
+        chunks_g = tokenize_with_weights_chunks(tokenizer_g, text, pad_token_id=sdxl_clip_pad_token_id(True))
+        hidden_l_chunks = []
+        hidden_g_chunks = []
+        pooled = None
+        for i, ((ids_l, w_l), (ids_g, w_g)) in enumerate(zip(chunks_l, chunks_g)):
+            output_l = clip_l(mx.array([ids_l]))
+            output_g = clip_g(mx.array([ids_g]))
+            hidden_l = _select_conditioning_layer(output_l, use_last_layer=False)
+            hidden_g = _select_conditioning_layer(output_g, use_last_layer=use_last_g)
+            hidden_l_chunks.append(_blend_toward_empty(hidden_l, [w_l], empty_l, label=f"pair/{side}/clip_l/chunk{i}"))
+            hidden_g_chunks.append(_blend_toward_empty(hidden_g, [w_g], empty_g, label=f"pair/{side}/clip_g/chunk{i}"))
+            if i == 0:
+                # ComfyUI parity: the pooled (SDXL vector) embedding always comes from the
+                # first chunk only, regardless of how many chunks the sequence has.
+                pooled = output_g.pooled_output if hasattr(output_g, "pooled_output") else mx.zeros((1, 1280))
+        hidden_l = mx.concatenate(hidden_l_chunks, axis=1)
+        hidden_g = mx.concatenate(hidden_g_chunks, axis=1)
+        if conditioning_mode == "clip_l_only":
+            hidden_g = mx.zeros_like(hidden_g)
+        elif conditioning_mode == "clip_g_only":
+            hidden_l = mx.zeros_like(hidden_l)
+        cond = mx.concatenate([hidden_l, hidden_g], axis=2)
+        if conditioning_mode == "zero_pooled":
+            pooled = mx.zeros_like(pooled)
+        mx.eval(cond, pooled)
+        return cond, pooled
 
-        output_l = clip_l(mx.array([ids_l_pos, ids_l_neg]))
-        output_g = clip_g(mx.array([ids_g_pos, ids_g_neg]))
-        hidden_l = _select_conditioning_layer(output_l, use_last_layer=False)
-        hidden_g = _select_conditioning_layer(output_g, use_last_layer=use_last_g)
-        hidden_l_chunks.append(_blend_toward_empty(hidden_l, [w_l_pos, w_l_neg], empty_l, label=f"pair/clip_l/chunk{i}"))
-        hidden_g_chunks.append(_blend_toward_empty(hidden_g, [w_g_pos, w_g_neg], empty_g, label=f"pair/clip_g/chunk{i}"))
-
-        if i == 0:
-            # ComfyUI parity: the pooled (SDXL vector) embedding always comes from the
-            # first chunk only, regardless of how many chunks the sequence has.
-            pooled = output_g.pooled_output if hasattr(output_g, "pooled_output") else mx.zeros((2, 1280))
-
-    hidden_l = mx.concatenate(hidden_l_chunks, axis=1)
-    hidden_g = mx.concatenate(hidden_g_chunks, axis=1)
-
-    if conditioning_mode == "clip_l_only":
-        hidden_g = mx.zeros_like(hidden_g)
-    elif conditioning_mode == "clip_g_only":
-        hidden_l = mx.zeros_like(hidden_l)
-
-    cond = mx.concatenate([hidden_l, hidden_g], axis=2)
-    if conditioning_mode == "zero_pooled":
-        pooled = mx.zeros_like(pooled)
-    mx.eval(cond, pooled)
-
-    positive = {"cond": cond[0:1], "pooled": pooled[0:1], "text": positive_text}
-    negative = {"cond": cond[1:2], "pooled": pooled[1:2], "text": negative_text}
+    pos_cond, pos_pooled = encode_side(positive_text, "positive")
+    neg_cond, neg_pooled = encode_side(negative_text, "negative")
+    positive = {"cond": pos_cond, "pooled": pos_pooled, "text": positive_text}
+    negative = {"cond": neg_cond, "pooled": neg_pooled, "text": negative_text}
     CONDITIONING_CACHE[cache_key] = (positive, negative)
     return positive, negative
 
@@ -7841,18 +7881,42 @@ def sample_latents(
                 "SDMLX: Note: FaceID Portrait uses non-linear weight type(s) "
                 f"({', '.join(non_linear_weight_types)}). Linear is the most stable starting point."
             )
+    cfg_two_pass = False
+    pos_cond = pos_pooled = neg_cond = neg_pooled = None
     if use_cfg:
-        context = mx.concatenate([positive["cond"], negative["cond"]], axis=0)
-        pooled = mx.concatenate([positive["pooled"], negative["pooled"]], axis=0)
-        t_ids = mx.concatenate([time_id] * 2, axis=0)
+        pos_cond, neg_cond = positive["cond"], negative["cond"]
+        if pos_cond.shape[1] != neg_cond.shape[1]:
+            # ComfyUI parity (CONDCrossAttn): repeat both sequences whole to their lcm length
+            # and batch them, unless that needs more than 4 repeats -- then ComfyUI runs two
+            # separate UNet passes, and so do we. IP-Adapter/ControlNet/profiling only support
+            # one batched pos+neg call, so they always batch at the lcm length.
+            batched = batchable_cfg_conds(
+                pos_cond, neg_cond, force=bool(ip_adapters or controlnets or profile_unet)
+            )
+            if batched is not None:
+                pos_cond, neg_cond = batched
+            else:
+                cfg_two_pass = True
+                pos_pooled, neg_pooled = positive["pooled"], negative["pooled"]
+        if not cfg_two_pass:
+            context = mx.concatenate([pos_cond, neg_cond], axis=0)
+            pooled = mx.concatenate([positive["pooled"], negative["pooled"]], axis=0)
+            t_ids = mx.concatenate([time_id] * 2, axis=0)
     else:
         context = positive["cond"]
         pooled = positive["pooled"]
         t_ids = time_id
 
-    context = context.astype(dtype)
-    pooled = pooled.astype(dtype)
-    t_ids = t_ids.astype(dtype)
+    if cfg_two_pass:
+        pos_cond = pos_cond.astype(dtype)
+        neg_cond = neg_cond.astype(dtype)
+        pos_pooled = pos_pooled.astype(dtype)
+        neg_pooled = neg_pooled.astype(dtype)
+        t_ids = time_id.astype(dtype)
+    else:
+        context = context.astype(dtype)
+        pooled = pooled.astype(dtype)
+        t_ids = t_ids.astype(dtype)
     cfg_value = mx.array(cfg, dtype=mx.float32)
     denoise = max(0.0, min(1.0, float(denoise)))
     advanced_step_range = start_at_step is not None or end_at_step is not None
@@ -7895,14 +7959,31 @@ def sample_latents(
             2 if use_cfg else 1,
             dtype,
         )
-    mx.eval(context, pooled, t_ids)
-    step_denoiser = get_step_denoiser(
-        denoiser_key,
-        unet,
-        compute_dtype,
-        use_cfg,
-        effective_compile_step,
-    )
+    step_denoiser_pos = step_denoiser_neg = None
+    if cfg_two_pass:
+        mx.eval(pos_cond, neg_cond, pos_pooled, neg_pooled, t_ids)
+        log_timing(
+            "SDMLX: CFG mismatch: positive/negative conditioning lengths differ "
+            f"({pos_cond.shape[1]} vs {neg_cond.shape[1]} tokens) -- running two independent "
+            "UNet passes per step instead of padding either prompt with repeated content."
+        )
+        step_denoiser_pos = get_step_denoiser(
+            denoiser_key, unet, compute_dtype, False, effective_compile_step, seq_len=pos_cond.shape[1]
+        )
+        step_denoiser_neg = get_step_denoiser(
+            denoiser_key, unet, compute_dtype, False, effective_compile_step, seq_len=neg_cond.shape[1]
+        )
+        step_denoiser = None
+    else:
+        mx.eval(context, pooled, t_ids)
+        step_denoiser = get_step_denoiser(
+            denoiser_key,
+            unet,
+            compute_dtype,
+            use_cfg,
+            effective_compile_step,
+            seq_len=context.shape[1],
+        )
     ip_adapter_kv_layers = 0
     if ip_adapters:
         patched = ensure_unet_ipadapter_wrapped(unet)
@@ -8032,7 +8113,10 @@ def sample_latents(
                 f"(strength={differential_mask_strength:g})."
             )
 
-    guard_supported = use_cfg and not dynamic_step_context and not profile_unet and not controlnets and mask is None
+    guard_supported = (
+        use_cfg and not dynamic_step_context and not profile_unet and not controlnets
+        and mask is None and not cfg_two_pass
+    )
     guard_auto_supported = guard_supported and not conditioning_texts_identical(positive, negative)
     diagnostic_metrics = None
     guard_first_noise_pred = None
@@ -8071,6 +8155,8 @@ def sample_latents(
                 reasons.append("ControlNet")
             if mask is not None:
                 reasons.append("inpaint mask")
+            if cfg_two_pass:
+                reasons.append("CFG two-pass (pos/neg length mismatch)")
             print(f"SDMLX Conditioning Diagnostics: skipped ({', '.join(reasons) or 'unsupported path'}).")
     if guard_auto_supported:
         guard_key = (
@@ -8109,6 +8195,24 @@ def sample_latents(
                 SDMLX_IPADAPTER_CONTEXT["use_cfg"] = use_cfg
             if scheduled_loras:
                 SDMLX_LORA_CONTEXT["step_percent"] = step_percent
+        if cfg_two_pass:
+            if step_denoiser_pos is not None:
+                eps_pos = step_denoiser_pos(latents_in, timestep, pos_cond, pos_pooled, t_ids, cfg_value)
+                eps_neg = step_denoiser_neg(latents_in, timestep, neg_cond, neg_pooled, t_ids, cfg_value)
+            else:
+                x_model_single = latents_in.astype(dtype) if compute_dtype == "float16" else latents_in
+                t_in_single = mx.broadcast_to(timestep, [len(latents_in)])
+                eps_pos = unet(
+                    x_model_single, timestep=t_in_single, encoder_x=pos_cond, text_time=(pos_pooled, t_ids)
+                ).astype(mx.float32)
+                eps_neg = unet(
+                    x_model_single, timestep=t_in_single, encoder_x=neg_cond, text_time=(neg_pooled, t_ids)
+                ).astype(mx.float32)
+            noise_pred_two_pass = eps_neg + cfg_value * (eps_pos - eps_neg)
+            if nan_diagnostics:
+                warn_if_nonfinite_mx_array("UNet noise prediction", noise_pred_two_pass)
+                warn_if_nonfinite_mx_array("CFG noise prediction", noise_pred_two_pass)
+            return noise_pred_two_pass
         if step_denoiser is not None and not step_has_control:
             return step_denoiser(latents_in, timestep, context, pooled, t_ids, cfg_value)
 
@@ -11393,7 +11497,8 @@ class SDMLX_CLIPTextEncode:
             # truncated; each window is encoded separately and concatenated afterward.
             hidden_chunks = []
             pooled = None
-            for i, (ids, token_weights) in enumerate(tokenize_with_weights_chunks(tokenizer, text)):
+            windows = tokenize_with_weights_chunks(tokenizer, text, pad_token_id=sdxl_clip_pad_token_id(is_g))
+            for i, (ids, token_weights) in enumerate(windows):
                 output = clip(mx.array([ids]))
                 hidden = _select_conditioning_layer(output, use_last_layer=False)
                 # Emphasis syntax -- (text:weight)/(text)/[text] -- see get_empty_conditioning_hidden.

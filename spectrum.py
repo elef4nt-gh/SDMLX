@@ -562,7 +562,14 @@ def sample_latents_spectrum(
     time_id = mx.array([time_id_values])
     use_cfg = cfg > 1.0 and not force_no_cfg
     if use_cfg:
-        context = mx.concatenate([positive["cond"], negative["cond"]], axis=0)
+        pos_cond, neg_cond = positive["cond"], negative["cond"]
+        if pos_cond.shape[1] != neg_cond.shape[1]:
+            # Independent CLIPTextEncode calls for positive/negative can land on a different
+            # window count each. Same rule as sample_latents (ComfyUI's CONDCrossAttn):
+            # repeat both whole to their lcm length. Spectrum only has a batched CFG call, so
+            # it batches even past ComfyUI's 4x limit; repeating is neutral up to rounding.
+            pos_cond, neg_cond = core.batchable_cfg_conds(pos_cond, neg_cond, force=True)
+        context = mx.concatenate([pos_cond, neg_cond], axis=0)
         pooled = mx.concatenate([positive["pooled"], negative["pooled"]], axis=0)
         t_ids = mx.concatenate([time_id] * 2, axis=0)
     else:

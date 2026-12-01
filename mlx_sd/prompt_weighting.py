@@ -142,37 +142,51 @@ def parse_prompt_weights(text: str) -> List[Tuple[str, float]]:
     return [(_unescape_literal_parens(chunk), weight) for chunk, weight in pairs]
 
 
-def _flat_ids_and_weights(tokenizer, text: str) -> Tuple[List[int], List[float]]:
-    """Tokenize `text` (honoring emphasis syntax) into a flat, unbounded list of token ids
-    and per-token weights -- no bos/eos/padding, no length limit."""
-    ids: List[int] = []
-    weights: List[float] = []
+def _weighted_groups(tokenizer, text: str) -> List[Tuple[List[int], float]]:
+    """Tokenize `text` (honoring emphasis syntax) into one token group per parsed weighted
+    segment -- the unit ComfyUI's `SDTokenizer.tokenize_with_weights` calls a "word" and
+    tries to keep inside a single 77-token window. No bos/eos/padding, no length limit."""
+    groups: List[Tuple[List[int], float]] = []
     for chunk_text, weight in parse_prompt_weights(text):
         if not chunk_text:
             continue
-        chunk_ids = tokenizer.encode(chunk_text, add_special_tokens=False)
-        ids.extend(chunk_ids)
-        weights.extend([weight] * len(chunk_ids))
+        groups.append((tokenizer.encode(chunk_text, add_special_tokens=False), weight))
+    return groups
+
+
+def _flat_ids_and_weights(tokenizer, text: str) -> Tuple[List[int], List[float]]:
+    """All token ids and per-token weights of `text`, flattened across groups."""
+    ids: List[int] = []
+    weights: List[float] = []
+    for group_ids, weight in _weighted_groups(tokenizer, text):
+        ids.extend(group_ids)
+        weights.extend([weight] * len(group_ids))
     return ids, weights
 
 
-def tokenize_with_weights(tokenizer, text: str, max_length: int = 77) -> Tuple[List[int], List[float]]:
+def _special_ids(tokenizer, pad_token_id):
+    bos = tokenizer.bos_token_id
+    eos = tokenizer.eos_token_id
+    if pad_token_id is None:
+        pad_token_id = tokenizer.pad_token_id
+    if pad_token_id is None:
+        pad_token_id = eos
+    return bos, eos, pad_token_id
+
+
+def tokenize_with_weights(tokenizer, text: str, max_length: int = 77, pad_token_id=None) -> Tuple[List[int], List[float]]:
     """Tokenize `text` honoring emphasis syntax.
 
     Returns `(token_ids, weights)`, both of length `max_length`, laid out the same way a plain
     `tokenizer(text, padding="max_length", max_length=max_length, truncation=True)` call would
     (bos, ..., eos, pad, pad, ...) but with a per-token weight instead of an implicit 1.0.
     Unweighted text produces weight 1.0 for every real token, so plain prompts are unaffected.
+    `pad_token_id` overrides the tokenizer's own pad id (SDXL CLIP-G pads with 0).
 
     Content beyond `max_length - 2` real tokens is silently truncated -- use
     `tokenize_with_weights_chunks` instead where long prompts must not lose content.
     """
-    bos = tokenizer.bos_token_id
-    eos = tokenizer.eos_token_id
-    pad = tokenizer.pad_token_id
-    if pad is None:
-        pad = eos
-
+    bos, eos, pad = _special_ids(tokenizer, pad_token_id)
     ids, weights = _flat_ids_and_weights(tokenizer, text)
 
     body_len = max(max_length - 2, 0)
@@ -190,42 +204,54 @@ def tokenize_with_weights(tokenizer, text: str, max_length: int = 77) -> Tuple[L
     return out_ids, out_weights
 
 
-def tokenize_with_weights_chunks(tokenizer, text: str, chunk_size: int = 75) -> List[Tuple[List[int], List[float]]]:
-    """Tokenize `text` honoring emphasis syntax, splitting into as many `chunk_size`-token
-    windows as needed instead of truncating -- matching ComfyUI's handling of prompts longer
-    than one CLIP window (CLIP's position embeddings are fixed at 77, so each chunk is encoded
-    through CLIP separately and the resulting embeddings are concatenated afterward).
+def tokenize_with_weights_chunks(
+    tokenizer,
+    text: str,
+    chunk_size: int = 75,
+    pad_token_id=None,
+    max_word_length: int = 8,
+) -> List[Tuple[List[int], List[float]]]:
+    """Tokenize `text` honoring emphasis syntax into as many `chunk_size + 2`-token windows
+    (bos, ..., eos, pad...) as needed instead of truncating. CLIP's position embeddings are
+    fixed at 77, so each window is encoded separately and the embeddings are concatenated.
 
-    Returns a list of `(token_ids, weights)` pairs, each of length `chunk_size + 2`
-    (bos, ..., eos, pad...), laid out the same way `tokenize_with_weights` lays out its single
-    chunk. A prompt that fits in one window returns a single-element list with output
-    identical to `tokenize_with_weights(tokenizer, text, max_length=chunk_size + 2)`. An empty
-    prompt also returns a single (all-pad) chunk, never an empty list.
+    Window packing follows ComfyUI's `SDTokenizer.tokenize_with_weights` exactly: each parsed
+    weighted segment is one group. A group that does not fit in the current window closes it
+    (eos + padding) and moves whole to the next window, unless it has `max_word_length` or
+    more tokens, in which case it fills the current window and continues in the next.
+    `pad_token_id` overrides the tokenizer's pad id (Comfy's SDXL CLIP-G pads with 0, CLIP-L
+    with the end token). An empty prompt returns one (bos, eos, pad...) window.
     """
-    bos = tokenizer.bos_token_id
-    eos = tokenizer.eos_token_id
-    pad = tokenizer.pad_token_id
-    if pad is None:
-        pad = eos
-
-    ids, weights = _flat_ids_and_weights(tokenizer, text)
+    bos, eos, pad = _special_ids(tokenizer, pad_token_id)
     max_length = chunk_size + 2
 
-    if not ids:
-        return [([bos, eos] + [pad] * chunk_size, [1.0] * max_length)]
+    windows: List[Tuple[List[int], List[float]]] = []
+    ids: List[int] = [bos]
+    weights: List[float] = [1.0]
 
-    chunks: List[Tuple[List[int], List[float]]] = []
-    for start in range(0, len(ids), chunk_size):
-        body_ids = ids[start : start + chunk_size]
-        body_weights = weights[start : start + chunk_size]
+    def close_window():
+        ids.append(eos)
+        weights.append(1.0)
+        pad_count = max_length - len(ids)
+        ids.extend([pad] * pad_count)
+        weights.extend([1.0] * pad_count)
+        windows.append((list(ids), list(weights)))
+        ids[:] = [bos]
+        weights[:] = [1.0]
 
-        out_ids = [bos] + body_ids + [eos]
-        out_weights = [1.0] + body_weights + [1.0]
-
-        pad_count = max_length - len(out_ids)
-        if pad_count > 0:
-            out_ids.extend([pad] * pad_count)
-            out_weights.extend([1.0] * pad_count)
-
-        chunks.append((out_ids, out_weights))
-    return chunks
+    for group_ids, weight in _weighted_groups(tokenizer, text):
+        is_large = len(group_ids) >= max_word_length
+        while group_ids:
+            if len(group_ids) + len(ids) > max_length - 1:
+                if is_large:
+                    remaining = max_length - 1 - len(ids)
+                    ids.extend(group_ids[:remaining])
+                    weights.extend([weight] * len(group_ids[:remaining]))
+                    group_ids = group_ids[remaining:]
+                close_window()
+            else:
+                ids.extend(group_ids)
+                weights.extend([weight] * len(group_ids))
+                group_ids = []
+    close_window()
+    return windows
