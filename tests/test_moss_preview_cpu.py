@@ -387,6 +387,7 @@ class SamplingAndRoutingTests(unittest.TestCase):
         method = next(n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == 'sample')
         ns = dict(__package__=PREFIX, SDMLX_VERBOSE_LOGS=False,
             require_sdmlx_runtime_pairing=lambda *a, **k: None,
+            require_family_sampler=lambda *a, **k: None,
             sdmlx_runtime_family=lambda value: value['type'],
             output_is_connected=lambda *a: True, speed_patch_override=lambda value, _: value)
         extracted(SUITE / 'png_prompt.py', {'sampler_outputs', 'image_with_prompt'}, ns)

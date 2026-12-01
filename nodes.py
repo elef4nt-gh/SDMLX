@@ -194,7 +194,19 @@ SDXL_SIZE_PRESETS = [
 ]
 SIZE_PRESETS = ["Custom"] + SDXL_SIZE_PRESETS
 SCHEDULERS = ["normal", "karras", "exponential", "sgm_uniform", "simple", "beta"]
-SAMPLERS = ["euler", "euler_ancestral", "heun", "dpmpp_2m", "lcm", "er_sde", "res_multistep"]
+SAMPLERS = ["euler", "euler_ancestral", "heun", "dpmpp_2m", "dpmpp_2m_sde", "lcm", "er_sde", "res_multistep"]
+# Samplers implemented only on the SDXL path so far. The shared sampler nodes also serve
+# Qwen, Qwen 2.1, Krea2 and MOSS, which reject these up front with a clear message.
+SDXL_ONLY_SAMPLERS = ("dpmpp_2m_sde",)
+
+
+def require_family_sampler(sampler_name, model, operation):
+    family = sdmlx_runtime_family(model)
+    if sampler_name in SDXL_ONLY_SAMPLERS and family != "sdxl":
+        raise ValueError(
+            f"{operation}: sampler {sampler_name} is currently only available for SDXL models "
+            f"(received {family}). Choose another sampler for this model."
+        )
 TILED_UPSCALE_SCALE_OPTIONS = ["1.5x", "2x", "3x", "4x", "custom"]
 MASK_DETAILER_SCALE_OPTIONS = ["1.5x", "2x", "3x", "4x"]
 HIRES_RESIZE_METHODS = ["lanczos", "bicubic", "bilinear"]
@@ -6561,7 +6573,7 @@ def scheduler_step_plan(sampler, steps, scheduler_name, sampler_name):
             dt = -sigma
             noise_scale = sigma_prev
             out_scale = 1.0 / math.sqrt(sigma_prev2 + 1.0)
-        elif sampler_name in ("euler", "heun", "dpmpp_2m", "er_sde", "res_multistep"):
+        elif sampler_name in ("euler", "heun", "dpmpp_2m", "dpmpp_2m_sde", "er_sde", "res_multistep"):
             scale = math.sqrt(sigma2 + 1.0)
             dt = sigma_prev - sigma
             noise_scale = 0.0
@@ -8077,10 +8089,10 @@ def sample_latents(
     native_stepper = None
     native_draw = None
     native_latents = None
-    if sampler_name in ("er_sde", "res_multistep") and step_plan:
+    if sampler_name in ("er_sde", "res_multistep", "dpmpp_2m_sde") and step_plan:
         import comfy.model_management as native_mm
         from comfy.model_sampling import EPS
-        from .native_samplers.host import prepare_plan, noise_sampler
+        from .native_samplers.host import brownian_noise_sampler, prepare_plan, noise_sampler
         from .native_samplers.mlx import Stepper
 
         # SDXL stores normalized NHWC latents; the generic solver works on
@@ -8093,6 +8105,11 @@ def sample_latents(
         if sampler_name == "er_sde":
             batch, lh, lw, channels = latents.shape
             native_draw = noise_sampler((batch, channels, lh, lw), int(seed))
+        elif sampler_name == "dpmpp_2m_sde":
+            # Comfy's seeded Brownian tree over this run's sigma range, so per-step noise
+            # matches stock dpmpp_2m_sde at the same seed.
+            batch, lh, lw, channels = latents.shape
+            native_draw = brownian_noise_sampler((batch, channels, lh, lw), int(seed), curve)
 
     old_dpmpp_denoised = None
     old_dpmpp_sigma = None
@@ -11848,6 +11865,7 @@ class SDMLX_InpaintDetailer:
             positive=positive,
             negative=negative,
         )
+        require_family_sampler(sampler_name, mlx_model, "SDMLX Inpaint Detailer")
         if family == "qwen21":
             if qwen_setup is not None and (not isinstance(qwen_setup, dict) or qwen_setup.get("family") != "qwen21"):
                 raise ValueError("SDMLX Inpaint Detailer: invalid Qwen 2.1 inpaint setup")
@@ -12309,6 +12327,7 @@ class SDMLX_HiresFix:
             positive=positive,
             negative=negative,
         )
+        require_family_sampler(sampler_name, mlx_model, "SDMLX Hires Fix")
         start_time = time.perf_counter()
         fast_mode = True
         compute_dtype = "float16"
@@ -12553,6 +12572,7 @@ class SDMLX_TiledUpscale:
             positive=positive,
             negative=negative,
         )
+        require_family_sampler(sampler_name, mlx_model, "SDMLX Tiled Upscale")
         configure_mlx_memory_limits()
         start_time = time.perf_counter()
         fast_mode = True
@@ -12786,6 +12806,7 @@ class SDMLX_KSampler:
             positive=positive,
             negative=negative,
         )
+        require_family_sampler(sampler_name, mlx_model, "SDMLX KSampler")
         if sigmas is not None and sdmlx_runtime_family(mlx_model) != "qwen21":
             raise ValueError("SDMLX KSampler: external sigmas are currently supported only for Qwen 2.1")
         if sdmlx_runtime_family(mlx_model) == "moss-image":
@@ -13045,6 +13066,7 @@ class SDMLX_KSamplerAdvanced:
             positive=positive,
             negative=negative,
         )
+        require_family_sampler(sampler_name, mlx_model, "SDMLX KSampler Advanced")
         if sdmlx_runtime_family(mlx_model) == "krea2":
             from .krea2_nodes import sample as sample_krea2
             if spectrum_acceleration_advanced is not None:

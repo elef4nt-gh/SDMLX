@@ -32,6 +32,7 @@ class Qwen21DetailerCPUTests(unittest.TestCase):
             torch=torch, np=np, math=math, Image=Image,
             HIRES_RESIZE_METHODS=["lanczos", "bicubic", "bilinear"],
             SPEED_PATCH_NONE="None", SDMLX_VERBOSE_LOGS=False, is_mlx_array=lambda _: False,
+            SDXL_ONLY_SAMPLERS=("dpmpp_2m_sde",),
         )
         extract(SUITE / "nodes.py", {
             "mask_to_chw", "normalize_nonempty_mask", "mask_bounds",
@@ -39,7 +40,8 @@ class Qwen21DetailerCPUTests(unittest.TestCase):
             "detailer_guide_render_size", "resize_image_tensor", "composite_inpaint_detailer_crop",
             "sdmlx_tensor_check_mask", "sdmlx_tensor_gaussian_blur_mask", "speed_patch_override",
             "_canonical_sdmlx_family", "sdmlx_runtime_family", "require_sdmlx_family",
-            "sdmlx_conditioning_family", "require_sdmlx_runtime_pairing", "SDMLX_InpaintDetailer",
+            "sdmlx_conditioning_family", "require_sdmlx_runtime_pairing", "require_family_sampler",
+            "SDMLX_InpaintDetailer",
         }, self.nodes.__dict__)
         self.nodes.restore_paired_mask_editor_source = Mock(side_effect=lambda img, *_, **__: (img, None))
         self.qwen = types.ModuleType(self.package.__name__ + ".qwen21_nodes")
