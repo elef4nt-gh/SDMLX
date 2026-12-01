@@ -1524,7 +1524,7 @@ def _flux2_is_cache_local_root(path: Path) -> bool:
 def _is_flux2_root(path: Path) -> bool:
     if not path.is_dir():
         return False
-    has_transformer = (path / "transformer").exists() or any(path.glob("*.safetensors"))
+    has_transformer = (path / "transformer").exists() or _flux2_transformer_file(path) is not None
     if not has_transformer:
         return False
     manifest_path = path / "manifest.json"
@@ -2139,6 +2139,7 @@ def _flux2_transformer_file(root: Path) -> Path | None:
         root / "flux-2-klein-base-9b.safetensors",
     ]
     candidates.extend(sorted(root.glob("*.safetensors")))
+    candidates.extend(sorted(root.glob("*.[gG][gG][uU][fF]")))
     for candidate in candidates:
         if candidate.exists() and candidate.is_file():
             return candidate
@@ -2160,9 +2161,35 @@ def _flux2_resolve_source_key(key_set: set[str], source_key: str) -> str | None:
     return None
 
 
+def _flux2_gguf_layout(path):
+    from .flux_native.gguf_weights import logical_shape, open_reader
+
+    reader = open_reader(path)
+    tensors = {t.name: t for t in reader.tensors}
+    keys = set(tensors)
+    image = _flux2_resolve_source_key(keys, "img_in.weight")
+    if image is None:
+        return None
+    geometry = logical_shape(reader, tensors[image])
+    for hidden, doubles, singles in ((3072, 5, 20), (4096, 8, 24)):
+        if geometry != (hidden, 128):
+            continue
+        expected_blocks = {"double_blocks": set(range(doubles)), "single_blocks": set(range(singles))}
+        blocks = {"double_blocks": set(), "single_blocks": set()}
+        for name in keys:
+            match = re.fullmatch(r"(?:(?:model\.)?diffusion_model\.)?(double_blocks|single_blocks)\.(\d+)\..+", name)
+            if match:
+                blocks[match[1]].add(int(match[2]))
+        if blocks == expected_blocks and _flux2_resolve_source_key(keys, "double_stream_modulation_img.lin.weight"):
+            return hidden
+    return None
+
+
 def _is_packed_flux2_transformer(path: Path | None) -> bool:
     if path is None:
         return False
+    if path.suffix.lower() == ".gguf":
+        return _flux2_gguf_layout(path) is not None
     try:
         with safe_open(str(path), framework="pt", device="cpu") as handle:
             keys = set(handle.keys())
@@ -2242,6 +2269,12 @@ def _flux2_inspect_transformer_quant_contract(path: Path | None) -> dict[str, An
             "runtime_policy": _flux2_runtime_policy_for_quant_kind(_FLUX2_QUANT_UNKNOWN),
             "counts": {},
         }
+
+    if path.suffix.lower() == ".gguf":
+        from collections import Counter
+        from .flux_native.gguf_weights import open_reader
+        counts = Counter(t.tensor_type.name for t in open_reader(path).tensors)
+        return {"kind": "gguf", "runtime_policy": "gguf_affine_or_dense", "counts": dict(counts)}
 
     tensors, metadata = _flux2_safetensors_header_index(path)
     if not tensors:
@@ -2330,6 +2363,8 @@ def _flux2_quant_contract_uses_dense_compat(contract: dict[str, Any] | None) -> 
 def _flux2_quant_contract_summary(contract: dict[str, Any] | None) -> str:
     contract = contract or {}
     counts = dict(contract.get("counts") or {})
+    if contract.get("kind") == "gguf":
+        return "gguf " + ", ".join(f"{kind}={count}" for kind, count in sorted(counts.items()))
     return (
         f"{_flux2_quant_contract_kind(contract)}"
         f" policy={contract.get('runtime_policy') or 'default'}"
@@ -2433,9 +2468,12 @@ def _flux2_block_counts_from_file(path: Path) -> tuple[int | None, int | None]:
 
 def _flux2_config_name_from_checkpoint(path: Path) -> str:
     lowered = path.name.lower()
-    hidden = _flux2_transformer_hidden_from_file(path)
-    double_blocks, single_blocks = _flux2_block_counts_from_file(path)
-    is_9b = hidden == 4096 or double_blocks == 8 or single_blocks == 24 or "9b" in lowered
+    if path.suffix.lower() == ".gguf":
+        is_9b = _flux2_gguf_layout(path) == 4096
+    else:
+        hidden = _flux2_transformer_hidden_from_file(path)
+        double_blocks, single_blocks = _flux2_block_counts_from_file(path)
+        is_9b = hidden == 4096 or double_blocks == 8 or single_blocks == 24 or "9b" in lowered
     is_base = "base" in lowered
     is_kv = "kv" in lowered
     if is_9b and is_base:
@@ -2451,6 +2489,8 @@ def _flux2_config_name_from_checkpoint(path: Path) -> str:
 
 def is_flux2_checkpoint_file(path: str | os.PathLike[str]) -> bool:
     candidate = Path(path).expanduser()
+    if candidate.is_file() and candidate.suffix.lower() == ".gguf":
+        return _flux2_gguf_layout(candidate) is not None
     if not candidate.is_file() or candidate.suffix.lower() != ".safetensors":
         return False
     lowered = candidate.name.lower()
@@ -2660,7 +2700,10 @@ def _flux2_package_from_checkpoint(path: str | os.PathLike[str]) -> Path:
         raise RuntimeError(f"SDMLX FLUX.2 Klein: unsupported checkpoint file: {checkpoint.name}")
 
     identity = _flux2_file_identity(checkpoint)
-    package_path = _flux2_primary_sdmlx_root() / f"{_flux2_safe_package_name(checkpoint)}.sdmlx"
+    package_name = _flux2_safe_package_name(checkpoint)
+    if checkpoint.suffix.lower() == ".gguf":
+        package_name += f"-gguf-{identity['source_digest']}"
+    package_path = _flux2_primary_sdmlx_root() / f"{package_name}.sdmlx"
     existing_package = _flux2_try_existing_checkpoint_package(package_path, checkpoint, identity)
     if existing_package is not None:
         return existing_package
@@ -3064,12 +3107,67 @@ def _iter_flux2_packed_transformer_param_tensors(
             yield param.target, weight, should_quantize
 
 
+def _load_flux2_gguf_transformer(path, model_config, transformer):
+    import gguf
+    from .flux_native.gguf_weights import GGUFLinear, affine_bits, affine_weight, logical_shape, open_reader
+
+    reader = open_reader(path)
+    tensors = {t.name: t for t in reader.tensors}
+    keys = set(tensors)
+    plan = []
+    used = set()
+    for param in _flux2_packed_params(model_config):
+        key = _flux2_resolve_source_key(keys, param.source)
+        if key is None:
+            raise ValueError(f"Missing FLUX.2 Klein GGUF tensor: {param.source}")
+        shape = logical_shape(reader, tensors[key])
+        expected = param.expected_shape
+        rows = None
+        if param.source_slice:
+            start, length = param.source_slice
+            rows = slice(start, start + length)
+            expected = (3 * length, *expected[1:])
+        if shape != expected:
+            raise ValueError(f"FLUX.2 Klein GGUF shape for {key}: {shape}, expected {expected}")
+        used.add(key)
+        plan.append((param, tensors[key], shape, rows))
+    if keys - used:
+        raise ValueError(f"Unexpected FLUX.2 Klein GGUF tensor: {min(keys - used)}")
+
+    quantized = False
+    for param, tensor, shape, rows in plan:
+        _throw_if_comfy_interrupted()
+        bits = affine_bits(tensor, shape)
+        if bits:
+            arrays = affine_weight(tensor, shape, mx.float16, rows)
+        else:
+            raw = tensor.data
+            if rows is not None:
+                raw = raw.reshape(shape[0], -1)[rows]
+            dense = gguf.quants.dequantize(raw, tensor.tensor_type)
+            arrays = (mx.array(dense.reshape(param.expected_shape), dtype=mx.bfloat16),)
+            del dense
+        if param.target == "norm_out.linear.weight":
+            # Source order is shift/scale. Swap all row-aligned arrays together.
+            arrays = tuple(mx.concatenate(mx.split(v, 2, axis=0)[::-1], axis=0) for v in arrays)
+        mx.eval(*arrays)
+        if bits:
+            module = GGUFLinear(arrays, bits)
+            _flux2_replace_module(transformer, param.target.removesuffix(".weight"), module)
+            quantized = True
+        else:
+            transformer.update(tree_unflatten([(param.target, arrays[0])]), strict=False)
+    return quantized
+
+
 def _load_flux2_packed_transformer_into_model(
     path: Path,
     model_config,
     transformer: Any,
     quant_contract: dict[str, Any] | None = None,
 ) -> bool:
+    if path.suffix.lower() == ".gguf":
+        return _load_flux2_gguf_transformer(path, model_config, transformer)
     quantized_modules: set[str] = set()
     quant_contract = quant_contract or _flux2_inspect_transformer_quant_contract(path)
     for target, weight, should_quantize in _iter_flux2_packed_transformer_param_tensors(
@@ -4637,10 +4735,9 @@ def _load_flux2_packed_model(
         model.transformer,
         quant_contract=transformer_quant_contract,
     )
-    if has_quantized_modules:
-        model.bits = 8
-    else:
-        model.bits = None
+    # GGUF may use several bit widths in the same model. Keep the per-layer
+    # geometry on each QuantizedLinear and omit the global 8-bit label.
+    model.bits = 8 if has_quantized_modules and transformer_path.suffix.lower() != ".gguf" else None
     lora_paths = [path for path, _scale, _identity in lora_specs] or None
     lora_scales = [scale for _path, scale, _identity in lora_specs] or None
     Flux2Initializer._apply_lora(model, lora_paths, lora_scales)

@@ -2,7 +2,7 @@
 import gc
 import json
 import mlx.core as mx
-from .checkpoints import identity, load_transformer
+from .checkpoints import identity, load_transformer, validated_checkpoint_identity
 from .text_encoder import Krea2TextConditioner
 from .vae import load_qwen_image_vae
 from .lora import apply_adapters
@@ -48,11 +48,7 @@ def get_text_encoder(weights_path, tokenizer_path):
 
 def get_transformer(descriptor, loras=(), interrupt=lambda:None):
     global _transformer,_transformer_key,_wrappers
-    key=(identity(descriptor['path']),json.dumps(list(loras),sort_keys=True))
-    if list(key[0])!=descriptor['identity']:
-        raise ValueError('Krea checkpoint was replaced; select it again')
-    if any(list(identity(p[0]))!=p for p in descriptor.get('files',())):
-        raise ValueError('Krea checkpoint shard was replaced; select it again')
+    key = (validated_checkpoint_identity(descriptor), json.dumps(list(loras), sort_keys=True))
     for item in loras:
         if list(identity(item['path']))!=item['identity']:
             raise ValueError('Krea adapter was replaced; select it again')

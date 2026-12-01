@@ -77,8 +77,8 @@ class CheckpointSource:
         self.path = Path(path).expanduser().resolve(strict=True)
         self.gguf = self.path.suffix.lower()==".gguf"
         if self.gguf:
-            import gguf
-            self.reader=gguf.GGUFReader(str(self.path))
+            from ..flux_native.gguf_weights import open_reader
+            self.reader=open_reader(self.path)
             self.tensors={t.name:t for t in self.reader.tensors}
             self.metadata={}
             for key in ("general.architecture","general.name","general.description"):
@@ -108,7 +108,10 @@ class CheckpointSource:
 
     def shape(self,key):
         t=self.tensors[key]
-        return tuple(int(v) for v in reversed(t.shape)) if self.gguf else t.shape
+        if self.gguf:
+            from ..flux_native.gguf_weights import logical_shape
+            return logical_shape(self.reader, t)
+        return t.shape
 
     def dtype(self,key):
         t=self.tensors[key]
@@ -221,6 +224,11 @@ def inspect_checkpoint(path, selection="auto", config=None):
             if key.endswith(".mod.lin") and shape==(6,target[0]//6):pass
             elif source.config(raw).get("format")=="nvfp4" and tuple(source.config(raw).get("orig_shape",()))==target:pass
             else:raise ValueError(f"Krea tensor shape mismatch: {raw}: {shape}, expected {target}")
+        if source.gguf and key.endswith(".weight") and shape == target:
+            from ..flux_native.gguf_weights import affine_bits
+            bits = affine_bits(source.tensors[raw], target)
+            if bits:
+                quants[key] = {"bits": bits, "group_size": 32}
         if key not in quants and not source.gguf:
             fmt=source.config(raw).get('format')
             if fmt not in (None,'float8_e4m3fn','float8_e5m2','int8_tensorwise','mxfp8','nvfp4'):
@@ -244,24 +252,40 @@ def inspect_checkpoint(path, selection="auto", config=None):
             "mapping":mapping,"affine":quants,"dtypes":sorted(dtypes),"shapes":expected}
 
 
+def validated_checkpoint_identity(descriptor):
+    root = identity(descriptor["path"])
+    if root != tuple(descriptor["identity"]):
+        raise ValueError("Krea checkpoint was replaced; select it again")
+    files = tuple(tuple(record) for record in descriptor.get("files", ()))
+    if any(identity(record[0]) != record for record in files):
+        raise ValueError("Krea checkpoint shard was replaced; select it again")
+    return root, files
+
+
 def load_transformer(descriptor, config=None, interrupt=lambda:None):
     import mlx.core as mx
     from mlx import nn
     from .transformer import Krea2Transformer
-    if list(identity(descriptor["path"]))!=descriptor["identity"]:
-        raise ValueError("Krea checkpoint was replaced; select it again")
-    if any(list(identity(p[0]))!=p for p in descriptor.get('files',())):
-        raise ValueError('Krea checkpoint shard was replaced; select it again')
+    validated_checkpoint_identity(descriptor)
     source=CheckpointSource(descriptor["path"]);model=Krea2Transformer(config)
     q=descriptor["affine"]
-    if q:
+    if q and not source.gguf:
         nn.quantize(model, class_predicate=lambda p,m:
             {"bits":q[p+".weight"]["bits"],"group_size":q[p+".weight"]["group_size"]}
             if p+".weight" in q else False)
     loaded=[]
     for key,raw in descriptor["mapping"].items():
         interrupt()
-        if key in q:
+        if key in q and source.gguf:
+            from mlx.utils import tree_unflatten
+            from ..flux_native.gguf_weights import GGUFLinear, affine_weight
+            packed, scales, biases = affine_weight(source.tensors[raw], descriptor["shapes"][key], mx.float16)
+            stem = key.removesuffix(".weight")
+            bias = mx.zeros((packed.shape[0],), dtype=mx.bfloat16) if stem + ".bias" in descriptor["mapping"] else None
+            module = GGUFLinear((packed, scales, biases), q[key]["bits"], bias=bias)
+            model.update_modules(tree_unflatten([(stem, module)]), strict=False)
+            loaded.extend(((key, packed), (stem + ".scales", scales), (stem + ".biases", biases)))
+        elif key in q:
             stem=q[key]["stem"];target=key.removesuffix(".weight")
             loaded.append((key,mx.array(source.raw(raw))))
             for suffix in (".scales",".biases"):
@@ -275,6 +299,5 @@ def load_transformer(descriptor, config=None, interrupt=lambda:None):
             loaded.append((key,value))
     model.load_weights(loaded,strict=True)
     mx.eval(model.parameters())
-    if list(identity(descriptor["path"]))!=descriptor["identity"]:
-        raise ValueError("Krea checkpoint changed while loading")
+    validated_checkpoint_identity(descriptor)
     return model

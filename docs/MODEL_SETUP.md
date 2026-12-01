@@ -4,6 +4,12 @@ Entpacke den Ordner `sdmlx` nach `ComfyUI/custom_nodes/`. Installiere mit dem Py
 
 Alle Pfade beginnen im konfigurierten Comfy-Modellordner. Lade die jeweils verlinkten Gewichte vor dem ersten Lauf und behalte Unterordner und Dateinamen bei. Aktualisiere die Modellauswahl nach dem Kopieren. Wo schon ein passendes vollständiges Paket vorhanden ist, kannst du es im Universal Loader wählen. Ein fehlendes Modell verhindert die Ausführung, die Vorlage lässt sich trotzdem öffnen.
 
+## GGUF für kleinere Macs
+
+Lege die GGUF-Datei des Diffusionsmodells in einen konfigurierten Comfy-Ordner für `diffusion_models` oder `checkpoints`. Unterordner funktionieren ebenfalls. Aktualisiere die Modellauswahl und wähle die Datei im **SDMLX Loader Universal**. Textencoder und VAE richten sich weiterhin nach der jeweiligen Modellfamilie.
+
+FLUX.1, FLUX.2 Klein (4B und 9B) und Krea 2 können quantisierte Matrizen während der Berechnung gepackt halten. Q4_0, Q4_1 und Q4_K belegen vier Bit pro Gewicht plus Skalen und Offsets. Q8_0, Q5_K und IQ4_NL verwenden acht Bit plus Skalen und Offsets. Ein GGUF kann mehrere Blocktypen enthalten. Weitere vom GGUF-Decoder unterstützte Typen können beim Laden auf 16 Bit anwachsen. LTX-2.3 verwendet seinen eigenen Paketkonverter. Der tatsächliche RAM-Bedarf hängt zusätzlich von Encoder, VAE, Bildgröße und Workflow ab.
+
 ## Qwen Image 2.1
 
 Die kürzeste Einrichtung verwendet drei offizielle Comfy-Einzeldateien. Lege `qwen_image_2.1_bf16.safetensors` unter `models/diffusion_models/`, `qwen3vl_8b_bf16.safetensors` unter `models/text_encoders/` und `qwen_image_2.1_vae_bf16.safetensors` unter `models/vae/` ab. Der Universal Loader verknüpft Encoder und VAE bei der Konvertierung des DiT. Der Standardworkflow benötigt keinen Prompt Enhancer. Als Alternative unterstützt die Suite die vollständige HF-Begleitstruktur aus dem Hinweisfeld der Vorlage. [Offizielle Einzeldateien](https://huggingface.co/Comfy-Org/Qwen-Image-2.1/tree/aacf31a6d48e707f352ecba714cee0680da3479b)

@@ -4542,31 +4542,25 @@ def sdmlx_checkpoint_display_options(package_families=None):
         display_name = f"diffusion_models/{model_path}"
         display_to_path[display_name] = display_name
         options.append(display_name)
-    try:
-        diffusion_roots = [Path(root).expanduser() for root in folder_paths.get_folder_paths("diffusion_models")]
-    except Exception:
-        diffusion_roots = []
-    for root in diffusion_roots:
-        if not root.is_dir():
-            continue
+    # Comfy's built-in extension list may omit GGUF in both categories.
+    for category, prefix in (("checkpoints", ""), ("diffusion_models", "diffusion_models/")):
         try:
-            extra_models = sorted(
-                (
-                    path
-                    for path in root.rglob("*")
-                    if path.is_file()
-                    and path.suffix.lower() == ".gguf"
-                    and not any(part.startswith(".") for part in path.relative_to(root).parts)
-                ),
-                key=lambda path: str(path).lower(),
-            )
-        except OSError:
+            roots = folder_paths.get_folder_paths(category)
+        except (KeyError, OSError):
             continue
-        for path in extra_models:
-            model_path = path.relative_to(root).as_posix()
-            display_name = f"diffusion_models/{model_path}"
-            display_to_path[display_name] = display_name
-            options.append(display_name)
+        for root in map(Path, roots):
+            try:
+                extras = sorted(
+                    path.relative_to(root).as_posix() for path in root.rglob("*")
+                    if path.suffix.lower() == ".gguf" and path.is_file()
+                    and not any(part.startswith(".") for part in path.relative_to(root).parts)
+                )
+            except OSError:
+                continue
+            for name in extras:
+                display_name = prefix + name
+                display_to_path[display_name] = display_name
+                options.append(display_name)
     for package_name in sdmlx_package_options(package_families):
         display_name = f"{SDMLX_PACKAGE_MENU_PREFIX}/{package_name}"
         display_to_path[display_name] = display_name
@@ -9598,7 +9592,8 @@ class SDMLX_LoaderUniversal:
         path = sdmlx_resolve_checkpoint_path(checkpoint_path_name)
         if path is None:
             raise FileNotFoundError(f"SDMLX: checkpoint not found: {checkpoint_path_name}")
-        if path and is_diffusion_model_selection:
+        is_gguf = Path(path).suffix.lower() == ".gguf"
+        if is_diffusion_model_selection or is_gguf:
             from .ltx25_source import explicit_version as ltx25_explicit_version
             if ltx25_explicit_version(path) == "2.5.0":
                 if preload:
@@ -9671,6 +9666,8 @@ class SDMLX_LoaderUniversal:
                 return (model, mlx_clip, mlx_vae)
         except Exception as exc:
             lowered = f"{checkpoint_path_name} {path}".lower()
+            if is_gguf:
+                raise
             if "flux2" in lowered or "flux.2" in lowered or "klein" in lowered:
                 raise RuntimeError(f"SDMLX FLUX.2 Klein: checkpoint could not be prepared: {checkpoint_path_name}") from exc
         try:
@@ -9694,7 +9691,7 @@ class SDMLX_LoaderUniversal:
         try:
             from .flux_nodes import flux1_model_from_checkpoint, is_flux1_checkpoint_file
 
-            if path and is_diffusion_model_selection and is_flux1_checkpoint_file(path):
+            if (is_diffusion_model_selection or is_gguf) and is_flux1_checkpoint_file(path):
                 model = flux1_model_from_checkpoint(path, name=checkpoint_path_name)
                 log_timing(
                     "SDMLX Loader Universal: FLUX.1 diffusion model "
@@ -9713,6 +9710,9 @@ class SDMLX_LoaderUniversal:
             lowered = f"{checkpoint_path_name} {path}".lower()
             if "flux1" in lowered or "flux.1" in lowered or "schnell" in lowered or "kontext" in lowered:
                 raise RuntimeError(f"SDMLX FLUX.1: checkpoint could not be loaded: {checkpoint_path_name}") from exc
+        if is_gguf:
+            raise ValueError("Unsupported GGUF transformer layout. The Universal Loader accepts "
+                             "FLUX.1, FLUX.2 Klein, Krea 2 and supported LTX-2.3 diffusion GGUFs.")
         if is_diffusion_model_selection:
             raise RuntimeError(
                 "SDMLX Loader Universal: this diffusion checkpoint's architecture or weight layout "

@@ -646,13 +646,16 @@ def inspect_flux1_checkpoint_contract(
     is_gguf = candidate.suffix.lower() == ".gguf"
 
     if is_gguf:
-        import gguf
+        from .flux_native.gguf_weights import logical_shape, open_reader
 
-        reader = gguf.GGUFReader(str(candidate))
+        reader = open_reader(candidate)
         for tensor in reader.tensors:
             normalized = native_flux_core.normalize_flux_weight_key(tensor.name)
             if normalized is not None:
                 normalized_keys.add(normalized)
+                if normalized == "img_in.weight":
+                    shape = logical_shape(reader, tensor)
+                    img_in_features = shape[1] if len(shape) == 2 else 0
     else:
         try:
             with safe_open(str(candidate), framework="pt", device="cpu") as handle:

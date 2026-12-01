@@ -1,5 +1,6 @@
 """Small actual-array and reference tests; no model download/full allocation."""
 from pathlib import Path
+from functools import partial
 from types import SimpleNamespace
 from unittest import mock
 import unittest
@@ -204,14 +205,78 @@ class CheckpointTests(unittest.TestCase):
                 else:writer.add_tensor(name,array);reference[name]=array
             writer.write_header_to_file();writer.write_kv_data_to_file();writer.write_tensors_to_file();writer.close()
             model=cp.load_transformer(cp.inspect_checkpoint(path,config=CONFIG),CONFIG)
+            projection = model.blocks[0].attn.wq
+            self.assertIsInstance(projection, nn.QuantizedLinear)
+            self.assertEqual(projection.bits, 8)
+            self.assertEqual(projection(mx.ones((1, 64), dtype=mx.bfloat16)).dtype, mx.bfloat16)
+            dense = mx.dequantize(projection.weight, projection.scales.astype(mx.float32),
+                                  projection.biases.astype(mx.float32), group_size=32, bits=8)
+            np.testing.assert_array_equal(as_float(dense), reference['blocks.0.attn.wq.weight'])
             for name,value in tree_flatten(model.parameters()):
-                np.testing.assert_array_equal(as_float(value),as_float(mx.array(reference[name]).astype(mx.bfloat16)))
+                if not name.startswith('blocks.0.attn.wq.'):
+                    np.testing.assert_array_equal(as_float(value),as_float(mx.array(reference[name]).astype(mx.bfloat16)))
+
+            dense_model = Krea2Transformer(CONFIG)
+            dense_model.load_weights([(k, mx.array(v, dtype=mx.bfloat16)) for k, v in reference.items()])
+            args = (mx.ones((1, 4, 64), dtype=mx.bfloat16), mx.ones((1, 3, 3, 32), dtype=mx.bfloat16),
+                    mx.array([0.5], dtype=mx.bfloat16), image_positions(1, 3, 2, 2), mx.ones((1, 7), dtype=mx.bool_))
+            actual = model(*args, all_tokens_valid=True, pad_to_multiple=0)
+            expected = dense_model(*args, all_tokens_valid=True, pad_to_multiple=0)
+            np.testing.assert_allclose(as_float(actual), as_float(expected), rtol=0.02, atol=0.02)
 
     def test_file_replacement_invalidates_descriptor(self):
         with tempfile.TemporaryDirectory() as tmp:
             path,_=fixture(tmp);descriptor=cp.inspect_checkpoint(path,config=CONFIG)
             path.write_bytes(path.read_bytes())
             with self.assertRaisesRegex(ValueError,'replaced'):cp.load_transformer(descriptor,CONFIG)
+
+    def test_resident_transformer_reloads_replaced_shard(self):
+        self.addCleanup(native_loader.release_transformer)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            directory = root / 'transformer'
+            directory.mkdir()
+            fixture(directory, mutate=lambda tensors: tensors.pop('first.bias'))
+            shard = directory / 'bias.safetensors'
+            save_file({'first.bias': torch.ones(CONFIG.features)}, str(shard))
+            before = cp.inspect_checkpoint(root, config=CONFIG)
+            zero = mx.zeros((1, CONFIG.channels * CONFIG.patch**2), dtype=mx.bfloat16)
+            with mock.patch.object(native_loader, 'load_transformer', wraps=partial(cp.load_transformer, config=CONFIG)) as load:
+                first, _ = native_loader.get_transformer(before)
+                np.testing.assert_array_equal(as_float(first.first(zero)), 1)
+                self.assertIs(native_loader.get_transformer(before)[0], first)
+
+                replacement = directory / 'replacement.tmp'
+                save_file({'first.bias': torch.full((CONFIG.features,), 2.)}, str(replacement))
+                replacement.replace(shard)
+                after = cp.inspect_checkpoint(root, config=CONFIG)
+                self.assertEqual(before['identity'], after['identity'])
+                self.assertNotEqual(before['files'], after['files'])
+                with self.assertRaisesRegex(ValueError, 'shard'):
+                    native_loader.get_transformer(before)
+
+                second, _ = native_loader.get_transformer(after)
+                self.assertIsNot(second, first)
+                np.testing.assert_array_equal(as_float(second.first(zero)), 2)
+                self.assertIs(native_loader.get_transformer(after)[0], second)
+                self.assertEqual(load.call_count, 2)
+
+    def test_shard_replacement_during_load_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            directory = root / 'transformer'
+            directory.mkdir()
+            shard, _ = fixture(directory)
+            replacement = directory / 'replacement.tmp'
+            replacement.write_bytes(shard.read_bytes())
+            descriptor = cp.inspect_checkpoint(root, config=CONFIG)
+
+            def swap_once():
+                if replacement.exists():
+                    replacement.replace(shard)
+
+            with self.assertRaisesRegex(ValueError, 'shard'):
+                cp.load_transformer(descriptor, CONFIG, interrupt=swap_once)
 
 
 class AdapterAndPreparationTests(unittest.TestCase):
