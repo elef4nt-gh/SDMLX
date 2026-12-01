@@ -108,11 +108,94 @@ class ReferenceCacheTests(unittest.TestCase):
         self.assertEqual(self.calls,{'vision':2,'vae':2,'text':2})
         warm=self.run_condition('ein Bild')
         self.assert_outputs_equal(warm,uncached)
-        self.assertEqual(self.calls,{'vision':2,'vae':2,'text':4})
+        self.assertEqual(self.calls,{'vision':2,'vae':2,'text':2})
         changed=self.run_condition('日本語 ein anderer Prompt')
-        self.assertEqual(self.calls,{'vision':2,'vae':2,'text':6})
+        self.assertEqual(self.calls,{'vision':2,'vae':2,'text':3})
         expected=self.run_condition('日本語 ein anderer Prompt',use_cache=False)
         self.assert_outputs_equal(changed,expected)
+
+    def test_detailer_crop_mask_and_extra_reference_order_are_cache_inputs(self):
+        crop, mask = self.images
+        extra = torch.zeros_like(crop)
+        def run(images, cached=True):
+            return self.run_condition('edit', rgb=images, rgba=images, use_cache=cached)
+        first = run([crop, mask, extra])
+        with mock.patch.object(residency, 'get', side_effect=AssertionError('unexpected encoder load')):
+            self.assert_outputs_equal(run([crop.clone(), mask, extra]), first)
+        for images in ([crop, mask * 0.5, extra], [crop, extra, mask], [extra, mask, crop]):
+            changed = run(images)
+            self.assertEqual(changed[0]['timings']['text_cache_hits'], 0)
+            self.assert_outputs_equal(changed, run(images, cached=False))
+
+    def test_detailer_seed_change_reuses_conditioning_until_mask_changes(self):
+        from ..qwen21_assets import component_handles
+        clip, _ = component_handles(self.root)
+        _, vae = component_handles(self.vae)
+        image = torch.ones(1, 64, 64, 3) * .3
+        mask = torch.ones(1, 64, 64)
+        options = dict(mlx_model={'source': '/model', 'transformer_checkpoint': {}, 'model_family': 'qwen21'},
+                       mlx_vae=vae, positive=qwen21_nodes.text_conditioning(clip, 'teapot'),
+                       negative=qwen21_nodes.text_conditioning(clip, 'blur'), image=image, mask=mask,
+                       crop=1., guide_size=64., guide_size_for=True, max_size=64., resize_method='bilinear',
+                       soft_mask=0, soft_mask_strength=1., crop_blend=0, denoise=1., steps=25, cfg=1.,
+                       sampler_name='euler', scheduler='simple', force_no_cfg=False, speed_patch='None',
+                       patch_strength=1., spectrum_acceleration='off', max_megapixels=1., preview=False)
+        arrays = (np.ones((1,64,64,4), np.float32), np.zeros((1,64,4,4), np.float32))
+        with mock.patch.object(runtime, 'generate', return_value=arrays), \
+             mock.patch.object(qwen21_nodes.comfy.model_management, 'unload_all_models'):
+            first = qwen21_nodes.detail_inpaint(seed=42, **options)
+            counts = self.calls.copy()
+            second = qwen21_nodes.detail_inpaint(seed=43, **options)
+            self.assertTrue(torch.equal(first, second))
+            self.assertEqual(self.calls, counts)
+            mask[:, 24:32, 24:32] = 0.
+            qwen21_nodes.detail_inpaint(seed=44, **options)
+            self.assertEqual(self.calls['text'], counts['text'] + 1)
+
+    def test_text_only_reuses_each_branch_without_acquiring_an_encoder_on_hit(self):
+        def encode(*prompts):
+            return edit.encode_conditioning(self.root, prompts, [], [], False)
+
+        cold = encode('positive')
+        expected = cold[0]['hidden'].copy()
+        cold[0]['hidden'][:] = 0
+        with mock.patch.object(residency, 'get', side_effect=AssertionError('unexpected model access')):
+            warm = encode('positive')
+        np.testing.assert_array_equal(warm[0]['hidden'], expected)
+        self.assertEqual(warm[0]['timings']['text_cache_hits'], 1)
+        paired = encode('positive', 'other')
+        self.assertEqual(self.calls['text'], 2)
+        np.testing.assert_array_equal(paired[0]['hidden'], expected)
+        self.root.write_bytes(b'changed encoder')
+        encode('positive', 'other')
+        self.assertEqual(self.calls['text'], 4)
+        cache.clear()
+        encode('positive')
+        self.assertEqual(self.calls['text'], 5)
+
+    def test_text_only_keys_on_tokenization_and_never_reuses_image_conditioning(self):
+        self.run_condition('positive', rgb=[], rgba=[])
+        images = self.run_condition('positive')
+        self.assertEqual(images[0]['timings']['text_cache_hits'], 0)
+        with mock.patch.object(edit, 'prompt_layout', return_value=(
+                [123], np.zeros((3,1,1), dtype=np.int32), [], [0], [])):
+            changed = edit.encode_conditioning(self.root, ['positive'], [], [], False)
+        self.assertEqual(changed[0]['timings']['text_cache_hits'], 0)
+        self.assertEqual(self.calls['text'], 5)
+
+    def test_seed_change_in_standard_sampler_skips_text_forward(self):
+        from ..qwen21_assets import component_handles
+        clip, vae = component_handles(self.root)
+        positive, = nodes.SDMLX_CLIPTextEncode().encode(clip, 'teapot')
+        negative, = nodes.SDMLX_CLIPTextEncode().encode(clip, 'blur')
+        canvas = {'samples': torch.zeros(1, 4, 8, 8)}
+        model = {'model_family': 'qwen21', 'source': '/model', 'transformer_checkpoint': {}}
+        output = np.zeros((1, 64, 64, 4), np.float32), np.zeros((1, 64, 4, 4), np.float32)
+        with mock.patch.object(runtime, 'generate', return_value=output), \
+             mock.patch.object(qwen21_nodes.comfy.model_management, 'unload_all_models'):
+            for seed, cfg, forwards in [(42, 1., 1), (43, 1., 1), (44, 2., 2), (45, 2., 2)]:
+                qwen21_nodes.sample(model, vae, positive, negative, canvas, seed, 25, cfg, 'euler', 'simple', 1.)
+                self.assertEqual(self.calls['text'], forwards)
 
     def test_changed_one_image_and_vae_file_invalidate_only_dependencies(self):
         self.run_condition('one')

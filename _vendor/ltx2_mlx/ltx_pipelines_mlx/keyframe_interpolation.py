@@ -192,7 +192,6 @@ class KeyframeInterpolationPipeline(TI2VidTwoStagesPipeline):
                     prompt
                 )
         else:
-            self._load_text_encoder()
             video_embeds, audio_embeds = self._encode_text(prompt)
             neg_video_embeds = None
             neg_audio_embeds = None

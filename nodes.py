@@ -5843,6 +5843,9 @@ def set_memory_assist(memory_assist):
     mode = mode_by_assist[memory_assist]
     MEMORY_CACHE_POLICY["mode"] = mode
     if mode == "low_memory":
+        ltx_contexts = sys.modules.get(f"{__package__}.ltx2_prompt_cache")
+        if ltx_contexts is not None:
+            ltx_contexts.clear()
         qwen_resident = sys.modules.get(f"{__package__}.qwen21_native.residency")
         if qwen_resident is not None:
             qwen_resident.clear()
@@ -5990,6 +5993,10 @@ def releases_krea2_on_family_switch(*roles):
             result = method(*args, **kwargs)
             if isinstance(result, tuple):
                 handles = dict(zip(roles, result))
+                ltx_contexts = sys.modules.get(f"{__package__}.ltx2_prompt_cache")
+                if ltx_contexts is not None and any(_loaded_handle_family(handle) not in {"ltx2", "unknown"}
+                                                    for handle in handles.values() if handle is not None):
+                    ltx_contexts.clear()
                 release_krea2_for_family_switch(**handles)
                 release_qwen21_for_family_switch(**handles)
             return result
@@ -6011,6 +6018,11 @@ def clear_sdmlx_model_cache(kinds=None):
     qwen_references = sys.modules.get(f"{__package__}.qwen21_native.reference_cache")
     if qwen_references is not None and (kinds is None or {'clip', 'vae'} & kinds):
         count, size = qwen_references.clear()
+        removed['other'] += count
+        freed += size
+    ltx_contexts = sys.modules.get(f"{__package__}.ltx2_prompt_cache")
+    if ltx_contexts is not None and (kinds is None or 'clip' in kinds):
+        count, size = ltx_contexts.clear()
         removed['other'] += count
         freed += size
     prompt_session = sys.modules.get(f"{__package__}.qwen21_prompt_session")

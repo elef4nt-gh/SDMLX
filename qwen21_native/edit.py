@@ -44,8 +44,7 @@ def prepare_images(images, resolution):
     return rgb, rgba, width, height
 
 
-def vision_patches(image):
-    """Comfy process_qwen2vl_images, patch16/mean=.5/std=.5, still images."""
+def vision_grid(image):
     _, height, width, _ = image.shape
     h, w = round(height / 32) * 32, round(width / 32) * 32
     if h * w > 12845056:
@@ -54,13 +53,20 @@ def vision_patches(image):
     elif h * w < 3136:
         beta = math.sqrt(3136 / (height * width))
         h, w = math.ceil(height * beta / 32) * 32, math.ceil(width * beta / 32) * 32
+    return (1, h // 16, w // 16)
+
+
+def vision_patches(image):
+    """Comfy process_qwen2vl_images, patch16/mean=.5/std=.5, still images."""
+    grid = vision_grid(image)
+    _, gh, gw = grid
+    h, w = gh * 16, gw * 16
     pixels = torch.nn.functional.interpolate(image.movedim(-1, 1), size=(h, w),
                                              mode="bilinear", align_corners=False)[0]
     pixels = (pixels - .5) / .5
-    gh, gw = h // 16, w // 16
     patches = pixels[None].repeat(2, 1, 1, 1).reshape(1, 2, 3, gh//2, 2, 16, gw//2, 2, 16)
     patches = patches.permute(0, 3, 6, 4, 7, 2, 1, 5, 8).reshape(gh*gw, 3*2*16*16)
-    return patches.numpy(), (1, gh, gw)
+    return patches.numpy(), grid
 
 
 def prompt_layout(tokenizer, prompt, grids, keep_vision=False):
@@ -137,7 +143,7 @@ def encode_conditioning(root, prompts, rgb, rgba, use_vae, interrupt=lambda: Non
             pending_bytes -= sum(item.nbytes for item in removed if isinstance(item, np.ndarray))
         pending.append((key, value))
         pending_bytes += size
-    timings, refs, grids = {}, [], []
+    timings, refs = {}, []
     model = features = deepstack = None
     began = time.perf_counter()
     try:
@@ -168,7 +174,29 @@ def encode_conditioning(root, prompts, rgb, rgba, use_vae, interrupt=lambda: Non
             model = None
             release_memory()
             timings["reference_vae_s"] = time.perf_counter() - started
-        if rgb:
+        prepare_text = time.perf_counter()
+        if root.is_file():
+            from .single_file import tokenizer_dir
+            tokenizer_path = tokenizer_dir()
+        else:
+            tokenizer_path = root / "processor"
+        tokenizer = AutoTokenizer.from_pretrained(str(tokenizer_path), local_files_only=True)
+        text_key = residency.source_key(root, 'clip')
+        grids = [vision_grid(image) for image in rgb]
+        vision_inputs = tuple(cache.image_identity(image) for image in rgb) if cache_enabled else ()
+        checked_images.extend(zip(rgb, vision_inputs))
+        branches = []
+        for prompt in prompts:
+            interrupt()
+            layout = prompt_layout(tokenizer, prompt, grids, keep_vision=not refs)
+            key = None
+            if cache_enabled:
+                ids = np.asarray(layout[0], dtype=np.int32).tobytes()
+                image_tokens = np.asarray(layout[2], dtype=np.int32).tobytes()
+                key = ('embedding-v2', text_key, prompt, ids, image_tokens, vision_id, vision_inputs, bool(refs))
+            branches.append((prompt, layout, key, cache.get(key) if cache_enabled else None))
+        prepare_text_s = time.perf_counter() - prepare_text
+        if rgb and any(hit is None for _, _, _, hit in branches):
             started = time.perf_counter()
             if root.is_file():
                 from .single_file import vision_config
@@ -182,16 +210,12 @@ def encode_conditioning(root, prompts, rgb, rgba, use_vae, interrupt=lambda: Non
             vision_hit = None
             model = None
             merged, stacked = [], []
-            for image in rgb:
+            for i, image in enumerate(rgb):
                 interrupt()
-                image_key = cache.image_identity(image) if cache_enabled else None
-                key = ('vision-v1', vision_id, image_key) if cache_enabled else None
-                if cache_enabled:
-                    checked_images.append((image, image_key))
+                key = ('vision-v1', vision_id, vision_inputs[i]) if cache_enabled else None
                 hit = cache.get(key) if cache_enabled else None
                 if hit is not None:
                     cache_hits['vision'] += 1
-                    grid = hit[0]
                     f = cache.unpack_array(hit[1], hit[2])
                     ds = [cache.unpack_array(hit[i], hit[i+1]) for i in range(3, len(hit), 2)]
                 else:
@@ -209,7 +233,6 @@ def encode_conditioning(root, prompts, rgb, rgba, use_vae, interrupt=lambda: Non
                         stage(key, tuple(packed))
                 merged.append(f)
                 stacked.append(ds)
-                grids.append(grid)
             features = mx.concatenate(merged)
             deepstack = [mx.concatenate([ds[i] for ds in stacked]) for i in range(len(stacked[0]))]
             mx.eval(features, deepstack)
@@ -221,36 +244,39 @@ def encode_conditioning(root, prompts, rgb, rgba, use_vae, interrupt=lambda: Non
             release_memory()
             timings["vision_s"] = time.perf_counter() - started
         started = time.perf_counter()
-        if root.is_file():
-            from .single_file import tokenizer_dir
-            tokenizer_path = tokenizer_dir()
-        else:
-            tokenizer_path = root / "processor"
-        tokenizer = AutoTokenizer.from_pretrained(str(tokenizer_path), local_files_only=True)
-        text_key = residency.source_key(root, 'clip')
-        model, text_hit = residency.get('clip', text_key, lambda:
-            load_component(root, "text_encoder", Qwen21TextEncoder(), interrupt))
-        model._interrupt = interrupt
+        model = None
         conditions = []
-        for prompt in prompts:
-            ids, positions, indices, keep, slots = prompt_layout(tokenizer, prompt, grids, keep_vision=not refs)
-            hidden = model(mx.array([ids], dtype=mx.int32), position_ids=mx.array(positions, dtype=mx.int32),
-                           vision_indices=mx.array(indices, dtype=mx.int32), image_embeds=features, deepstack=deepstack)
-            hidden = hidden[:, mx.array(keep, dtype=mx.int32)]
-            mx.eval(hidden)
+        text_cache_hits = 0
+        for prompt, layout, key, hit in branches:
+            interrupt()
+            ids, positions, indices, keep, slots = layout
+            if hit is None:
+                if model is None:
+                    model, timings["text_model_reused"] = residency.get('clip', text_key, lambda:
+                        load_component(root, "text_encoder", Qwen21TextEncoder(), interrupt))
+                    model._interrupt = interrupt
+                hidden = model(mx.array([ids], dtype=mx.int32), position_ids=mx.array(positions, dtype=mx.int32),
+                               vision_indices=mx.array(indices, dtype=mx.int32), image_embeds=features, deepstack=deepstack)
+                embedding = np.array(hidden[:, mx.array(keep, dtype=mx.int32)].astype(mx.float32))
+                del hidden
+                if key is not None and embedding.nbytes <= cache.MAX_BYTES:
+                    stage(key, (embedding.copy(),))
+            else:
+                embedding = hit[0].copy()
+                text_cache_hits += 1
             conditions.append({"family": FAMILY, "source": str(root), "prompt": prompt,
-                "hidden": np.array(hidden.astype(mx.float32)), "reference_latents": refs,
+                "hidden": embedding, "reference_latents": refs,
                 "image_slots": slots, "language_tokens": len(ids), "vision_grids": grids})
         if residency.source_key(root, 'clip') != text_key:
             raise ValueError('Qwen21 text encoder changed during conditioning')
-        timings["text_model_reused"] = text_hit
-        del hidden, model, features, deepstack
+        timings["text_cache_hits"] = text_cache_hits
+        del model, features, deepstack
         model = features = deepstack = None
         release_memory()
-        timings["text_s"] = time.perf_counter() - started
+        timings["text_s"] = prepare_text_s + time.perf_counter() - started
         timings["conditioning_total_s"] = time.perf_counter() - began
         timings["reference_cache_hits"] = cache_hits
-        if cache_enabled and checked_images:
+        if cache_enabled and (checked_images or pending):
             interrupt()
             current_vision = cache.component_identity(root, 'vision') if vision_id is not None else None
             current_vae = cache.component_identity(vae_source, 'vae') if vae_id is not None else None
