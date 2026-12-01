@@ -166,7 +166,7 @@ SDMLX_CONDITIONING_GUARD = not sdmlx_env_flag("SDMLX_DISABLE_CONDITIONING_GUARD"
 SDMLX_NAN_DIAGNOSTICS = sdmlx_env_flag("SDMLX_NAN_DIAGNOSTICS")
 SDMLX_CONDITIONING_DIAGNOSTICS_HEADER_PRINTED = False
 TIMING_LOGS_ENABLED = SDMLX_VERBOSE_LOGS
-CONDITIONING_CACHE_VERSION = "prompt-weights-v5"
+CONDITIONING_CACHE_VERSION = "prompt-weights-v6"
 MEMORY_CACHE_POLICY = {
     "mode": "balanced",
     "reserve_gb": None,
@@ -6198,10 +6198,10 @@ def get_clip_g_tokenizer():
     return get_tokenizer("openai/clip-vit-large-patch14")
 
 
-# Pad token for SDXL CLIP-G windows. None keeps the tokenizer's own pad id (the end token,
-# 49407) for both encoders, as SDMLX has always done. ComfyUI's SDXLClipGTokenizer pads
-# CLIP-G with 0 instead (pad_with_end=False); that is a separate, opt-in parity change.
-SDXL_CLIP_G_PAD_TOKEN_ID = None
+# ComfyUI's SDXL tokenizers share CLIP-L's vocabulary but pad differently: CLIP-L pads with
+# the end token (49407, the HF tokenizer's own pad id) while SDXLClipGTokenizer pads with 0
+# (pad_with_end=False). Pad positions feed cross-attention, so this matters for parity.
+SDXL_CLIP_G_PAD_TOKEN_ID = 0
 
 
 def sdxl_clip_pad_token_id(is_g):
