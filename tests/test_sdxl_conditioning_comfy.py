@@ -6,8 +6,7 @@ model weights. Covers the three review cases for the prompt-conditioning PR:
 
 1. Emphasis blend: only weight != 1.0 positions change (bit-identical elsewhere).
 2. Window packing: Comfy's word grouping at a 77-token window boundary, for CLIP-L and
-   CLIP-G. (Comfy pads CLIP-G with 0; SDMLX keeps the end token unless
-   SDXL_CLIP_G_PAD_TOKEN_ID says otherwise, so G pad positions are mapped below.)
+   CLIP-G, including padding.
 3. CFG with different positive/negative lengths: whole-sequence repeat to the lcm length
    (Comfy's CONDCrossAttn), or separate passes past Comfy's 4x limit -- in both
    sample_latents and Spectrum.
@@ -116,6 +115,8 @@ class WindowPackingTests(unittest.TestCase):
         # A group of >= 8 tokens straddling the boundary is split, not moved.
         "boundary_large_group": "cat " * 70 + "(a red cat with a blue hat and green shoes:1.1)",
         "nested_and_escaped": "a \\(literal\\) photo, ((detailed:1.3) skin), [plain] " + "dog " * 60,
+        "comma_group": "(a:0.9, b:0.9)",
+        "separate_groups": "(a:0.9), (b:0.9)",
         "short": "a photo of a cat",
         "empty": "",
         "three_windows": " ".join(f"word{i}" for i in range(120)) + " (tail words here:0.8)",
@@ -126,18 +127,6 @@ class WindowPackingTests(unittest.TestCase):
         from comfy.sdxl_clip import SDXLTokenizer
         cls.comfy = SDXLTokenizer()
         cls.tokenizer = comfy_sd1_tokenizer()
-
-    @staticmethod
-    def expected_ids(comfy_window, is_g):
-        """Comfy's ids, with CLIP-G pad positions mapped to the pad SDMLX is configured
-        to use. Only pad ids differ; every content/bos/eos id must match exactly."""
-        ids = [t for t, _w in comfy_window]
-        pad = nodes.sdxl_clip_pad_token_id(True)
-        if is_g and pad is None:
-            end = ids[ids.index(49407)]  # first end token closes the content
-            first_pad = ids.index(49407) + 1
-            ids = ids[:first_pad] + [end if t == 0 else t for t in ids[first_pad:]]
-        return ids
 
     def sdmlx_windows(self, text, is_g):
         return tokenize_with_weights_chunks(
@@ -152,13 +141,12 @@ class WindowPackingTests(unittest.TestCase):
                     comfy_windows = expected[key]
                     self.assertEqual(len(windows), len(comfy_windows))
                     for (ids, weights), comfy_window in zip(windows, comfy_windows):
-                        self.assertEqual(ids, self.expected_ids(comfy_window, is_g))
+                        self.assertEqual(ids, [token for token, _ in comfy_window])
                         self.assertEqual(weights, [w for _t, w in comfy_window])
 
     def test_reviewer_fixture_layout(self):
         text = self.CASES["boundary_small_group"]
-        g_pad = nodes.sdxl_clip_pad_token_id(True)
-        for is_g, pad in ((False, 49407), (True, 49407 if g_pad is None else g_pad)):
+        for is_g, pad in ((False, 49407), (True, 0)):
             (ids0, w0), (ids1, w1) = self.sdmlx_windows(text, is_g)
             # Window 1: bos + 74 cats + eos + 1 pad. Window 2 starts with the weighted word.
             self.assertEqual(ids0[75:], [49407, pad])
@@ -218,12 +206,6 @@ class CfgLengthMismatchTests(unittest.TestCase):
         np.testing.assert_array_equal(p, np.concatenate([pos] * 3, axis=1))
         np.testing.assert_array_equal(n, np.concatenate([neg] * 2, axis=1))
 
-    def test_force_batches_past_comfy_limit(self):
-        pos, neg = window_cond(4, 0.0), window_cond(5, 1000.0)
-        p, n = nodes.batchable_cfg_conds(mx.array(pos), mx.array(neg), force=True)
-        self.assertEqual(p.shape[1], 20 * WINDOW)
-        self.assertEqual(n.shape[1], 20 * WINDOW)
-
     def run_sample_latents(self, pos_windows, neg_windows):
         """Drive the real SDXL loop with a stub UNet and record the contexts it receives."""
         contexts = []
@@ -274,33 +256,87 @@ class CfgLengthMismatchTests(unittest.TestCase):
         self.assertEqual(sorted({c.shape[1] for c in contexts}), [4 * WINDOW, 5 * WINDOW])
         self.assertTrue(all(c.shape[0] == 1 for c in contexts))
 
-    def test_spectrum_uses_the_same_rule(self):
-        class Reached(Exception):
-            pass
 
-        seen = []
-        real = nodes.batchable_cfg_conds
+class DecoratedCfgTests(unittest.TestCase):
+    def run_sampler(self, mode, pos_windows, neg_windows):
+        """Use constant conditioning per side so repeating a window cannot change the prediction."""
+        shapes = []
+        control_shapes = []
+        model = {"cache_key": "test", "weights": {}}
+        adapter = {
+            "cond": mx.full((1, 1, 4), 0.75), "uncond": mx.full((1, 1, 4), -0.5),
+            "ip_adapter": {f"1.to_{key}_ip.weight": mx.eye(4) for key in ("k", "v")},
+        }
+        if mode in ("ipadapter", "spectrum"):
+            model["ip_adapters"] = [adapter]
+        if mode in ("controlnet", "spectrum"):
+            model["controlnets"] = [{"controlnet": {}, "control_type": 0, "image": np.ones((1, 16, 24, 3))}]
 
-        def spy(pos, neg, force=False):
-            seen.append((pos.shape[1], neg.shape[1], force))
-            pos_out, neg_out = real(pos, neg, force=force)
-            seen.append((pos_out.shape[1], neg_out.shape[1]))
-            raise Reached
+        def predict(x, context):
+            shapes.append((len(x), context.shape[1]))
+            value = context[:, 0, 0].reshape(-1, 1, 1, 1)
+            if "ip_adapters" in model:
+                active = nodes.SDMLX_IPADAPTER_CONTEXT["adapters"][0]
+                tokens = nodes.ipadapter_tokens_for_batch(active, len(x), x.dtype)
+                expected_tokens = np.where(np.array(value[:, 0, 0, 0]) > 0, 0.75, -0.5)
+                np.testing.assert_array_equal(np.array(tokens[:, 0, 0]), expected_tokens)
+                k, v = active["prepared_kv"]["1"]
+                np.testing.assert_array_equal(np.array(k), np.array(tokens))
+                np.testing.assert_array_equal(np.array(v), np.array(tokens))
+                value = value + v[:, 0, 0].reshape(-1, 1, 1, 1)
+            return x * 0.125 + value
 
-        positive = {"cond": mx.array(window_cond(2, 0.0)), "pooled": mx.zeros((1, 2)), "text": "p"}
-        negative = {"cond": mx.array(window_cond(3, 1000.0)), "pooled": mx.zeros((1, 2)), "text": "n"}
+        def control(x, *, encoder_x, control_image, **kwargs):
+            self.assertEqual(len(x), len(control_image))
+            control_shapes.append((len(x), encoder_x.shape[1]))
+            return [mx.zeros_like(x)], mx.broadcast_to(encoder_x[:, 0, :1].reshape(-1, 1, 1, 1), x.shape)
+
+        class TinyUNet:
+            down_blocks = up_blocks = ()
+            mid_blocks = (lambda x, t: x, lambda x, ctx, *_: predict(x, ctx), lambda x, t: x)
+            conv_in = conv_norm_out = conv_out = time_embedding = add_time_proj = staticmethod(lambda x: x)
+            timesteps = staticmethod(lambda t: t.reshape(-1, 1))
+            add_embedding = staticmethod(lambda emb: emb[:, :1])
+
+            def __call__(self, x, *, encoder_x, control_mid_residual, **kwargs):
+                raw = predict(x, encoder_x)
+                return raw if control_mid_residual is None else raw + control_mid_residual
+
+        def cond(windows, value):
+            return {"cond": mx.full((1, WINDOW * windows, 4), value), "pooled": mx.zeros((1, 2)),
+                    "text": str(value)}
+
         with ExitStack() as stack:
-            for attr in ("configure_mlx_memory_limits", "get_unet_model",
-                         "prepare_scheduled_loras_for_unet"):
-                stack.enter_context(mock.patch.object(nodes, attr, mock.Mock()))
-            stack.enter_context(mock.patch.object(nodes, "collect_conditioning_controlnets",
-                                                  mock.Mock(return_value=[])))
-            stack.enter_context(mock.patch.object(nodes, "batchable_cfg_conds", spy))
-            with self.assertRaises(Reached):
-                spectrum.sample_latents_spectrum(
-                    {"cache_key": "synthetic", "weights": {}}, positive, negative, 24, 16,
-                    3, 2, 4.0, "simple", "euler", False)
-        self.assertEqual(seen, [(2 * WINDOW, 3 * WINDOW, True), (6 * WINDOW, 6 * WINDOW)])
+            for name in ("configure_mlx_memory_limits", "release_mlx_cache_memory_after_sampling",
+                         "maybe_run_conditioning_guard", "ensure_unet_ipadapter_wrapped"):
+                stack.enter_context(mock.patch.object(nodes, name, return_value=None))
+            stack.enter_context(mock.patch.object(nodes, "prepare_scheduled_loras_for_unet", return_value={}))
+            stack.enter_context(mock.patch.object(nodes, "get_controlnet_union_model", return_value=control))
+            stack.enter_context(mock.patch.object(nodes, "get_unet_model", return_value=TinyUNet()))
+            profile = stack.enter_context(mock.patch.object(nodes, "profiled_unet_forward",
+                                                          wraps=nodes.profiled_unet_forward))
+            args = (model, cond(pos_windows, 0.5), cond(neg_windows, -0.25), 24, 16, 3, 2, 4.0,
+                    "simple", "euler", False)
+            if mode == "spectrum":
+                out = spectrum.sample_latents_spectrum(*args, spectrum_verbose=False, spectrum_progress=False,
+                                                       compute_dtype="float32")
+            else:
+                out = nodes.sample_latents(*args, False, True, False, profile_unet=(mode == "profiling"),
+                                           terminal_progress=False)
+        if "controlnets" in model:
+            self.assertEqual(control_shapes, shapes)
+        if mode == "profiling":
+            self.assertEqual(profile.call_count, len(shapes))
+        return np.array(out), shapes
+
+    def test_long_cfg_matches_batched_prediction_without_expanding_either_side(self):
+        for mode in ("ipadapter", "controlnet", "profiling", "spectrum"):
+            with self.subTest(mode=mode):
+                reference, batched = self.run_sampler(mode, 2, 3)
+                actual, separate = self.run_sampler(mode, 4, 5)
+                self.assertEqual(batched, [(2, 6 * WINDOW)] * 2)
+                self.assertEqual(separate, [(1, 4 * WINDOW), (1, 5 * WINDOW)] * 2)
+                np.testing.assert_allclose(actual, reference, rtol=2e-5, atol=2e-5)
 
 
 if __name__ == "__main__":

@@ -52,23 +52,10 @@ class ParsePromptWeightsTests(unittest.TestCase):
             [("a smiley (:) face", 1.0)],
         )
 
-    def test_comma_list_with_every_item_weighted_splits_per_item(self):
-        chunks = parse_prompt_weights("(midnight skin:0.9, black skin:0.9, olive skin:0.9)")
-        self.assertEqual(
-            chunks,
-            [
-                ("midnight skin", 0.9),
-                (", ", 1.0),
-                ("black skin", 0.9),
-                (", ", 1.0),
-                ("olive skin", 0.9),
-            ],
-        )
+    def test_comma_list_with_several_colons_uses_last_weight(self):
+        self.assertEqual(parse_prompt_weights("(a:0.8, b:0.9)"), [("a:0.8, b", 0.9)])
 
-    def test_comma_list_with_one_item_unweighted_keeps_old_behavior(self):
-        # Only the last item has an explicit weight, so this isn't an unambiguous
-        # per-item list -- fall back to ComfyUI's own single-group parsing (the trailing
-        # colon owns everything before it in the group, including the earlier commas).
+    def test_comma_list_with_one_group_weight(self):
         chunks = parse_prompt_weights("(a, b:0.9)")
         self.assertEqual(chunks, [("a, b", 0.9)])
 
@@ -76,10 +63,7 @@ class ParsePromptWeightsTests(unittest.TestCase):
         chunks = parse_prompt_weights("(red hair, blue eyes)")
         self.assertEqual(chunks, [("red hair, blue eyes", 1.1)])
 
-    def test_nested_group_mixed_with_explicit_weight_falls_back(self):
-        # Not every top-level segment has its own explicit weight (the nested "(b)" group
-        # doesn't), so this isn't treated as a per-item list -- it falls back to ComfyUI's
-        # ordinary single-group parsing, which then reparses "(b)" as its own nested group.
+    def test_nested_group_after_comma(self):
         chunks = parse_prompt_weights("(a:0.9, (b))")
         self.assertEqual(len(chunks), 2)
         self.assertEqual(chunks[0], ("a:0.9, ", 1.1))

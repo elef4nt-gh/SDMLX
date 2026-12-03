@@ -166,7 +166,7 @@ SDMLX_CONDITIONING_GUARD = not sdmlx_env_flag("SDMLX_DISABLE_CONDITIONING_GUARD"
 SDMLX_NAN_DIAGNOSTICS = sdmlx_env_flag("SDMLX_NAN_DIAGNOSTICS")
 SDMLX_CONDITIONING_DIAGNOSTICS_HEADER_PRINTED = False
 TIMING_LOGS_ENABLED = SDMLX_VERBOSE_LOGS
-CONDITIONING_CACHE_VERSION = "prompt-weights-v6"
+CONDITIONING_CACHE_VERSION = "prompt-weights-v7"
 MEMORY_CACHE_POLICY = {
     "mode": "balanced",
     "reserve_gb": None,
@@ -7465,19 +7465,35 @@ def repeat_cond_to_length(cond, target_len):
     return mx.concatenate([cond] * (target_len // current_len), axis=1)
 
 
-def batchable_cfg_conds(pos_cond, neg_cond, force=False):
-    """Return (pos, neg) repeated to a common length for one batched CFG UNet call, following
-    ComfyUI's rule, or None when ComfyUI would run them as two separate passes. `force`
-    batches anyway (to lcm) for paths that only support a single batched call; repeating is
-    mathematically neutral in cross-attention (IP-Adapter is a separate attention term), so
-    this changes cost and rounding, not the math."""
-    len_pos, len_neg = pos_cond.shape[1], neg_cond.shape[1]
-    common = cfg_cond_common_length(len_pos, len_neg)
+def batchable_cfg_conds(pos_cond, neg_cond):
+    common = cfg_cond_common_length(pos_cond.shape[1], neg_cond.shape[1])
     if common is None:
-        if not force:
-            return None
-        common = math.lcm(len_pos, len_neg)
+        return None
     return repeat_cond_to_length(pos_cond, common), repeat_cond_to_length(neg_cond, common)
+
+
+def sdxl_conditioning_passes(positive, negative, time_id, dtype, use_cfg):
+    """Prepare either one UNet batch or separate positive and negative passes."""
+    groups = [(positive["cond"], positive["pooled"], time_id)]
+    if use_cfg:
+        batched = batchable_cfg_conds(positive["cond"], negative["cond"])
+        if batched is None:
+            groups.append((negative["cond"], negative["pooled"], time_id))
+        else:
+            groups = [(mx.concatenate(batched), mx.concatenate([positive["pooled"], negative["pooled"]]),
+                       mx.concatenate([time_id, time_id]))]
+    return [tuple(x.astype(dtype) for x in group) for group in groups]
+
+
+def split_cfg_ipadapters(adapters):
+    """Use the corresponding image embeddings and cached K/V in each CFG pass."""
+    branches = ([], [])
+    for adapter in adapters:
+        for i, tokens in enumerate(("cond", "uncond")):
+            kv = {key: tuple(mx.split(t, 2)[i] for t in pair)
+                  for key, pair in adapter["prepared_kv"].items()}
+            branches[i].append(dict(adapter, cond=adapter[tokens], prepared_kv=kv))
+    return branches
 
 
 def encode_text_pair(mlx_clip, positive_text, negative_text, conditioning_mode="normal"):
@@ -7881,42 +7897,11 @@ def sample_latents(
                 "SDMLX: Note: FaceID Portrait uses non-linear weight type(s) "
                 f"({', '.join(non_linear_weight_types)}). Linear is the most stable starting point."
             )
-    cfg_two_pass = False
-    pos_cond = pos_pooled = neg_cond = neg_pooled = None
-    if use_cfg:
-        pos_cond, neg_cond = positive["cond"], negative["cond"]
-        if pos_cond.shape[1] != neg_cond.shape[1]:
-            # ComfyUI parity (CONDCrossAttn): repeat both sequences whole to their lcm length
-            # and batch them, unless that needs more than 4 repeats -- then ComfyUI runs two
-            # separate UNet passes, and so do we. IP-Adapter/ControlNet/profiling only support
-            # one batched pos+neg call, so they always batch at the lcm length.
-            batched = batchable_cfg_conds(
-                pos_cond, neg_cond, force=bool(ip_adapters or controlnets or profile_unet)
-            )
-            if batched is not None:
-                pos_cond, neg_cond = batched
-            else:
-                cfg_two_pass = True
-                pos_pooled, neg_pooled = positive["pooled"], negative["pooled"]
-        if not cfg_two_pass:
-            context = mx.concatenate([pos_cond, neg_cond], axis=0)
-            pooled = mx.concatenate([positive["pooled"], negative["pooled"]], axis=0)
-            t_ids = mx.concatenate([time_id] * 2, axis=0)
-    else:
-        context = positive["cond"]
-        pooled = positive["pooled"]
-        t_ids = time_id
-
-    if cfg_two_pass:
-        pos_cond = pos_cond.astype(dtype)
-        neg_cond = neg_cond.astype(dtype)
-        pos_pooled = pos_pooled.astype(dtype)
-        neg_pooled = neg_pooled.astype(dtype)
-        t_ids = time_id.astype(dtype)
-    else:
-        context = context.astype(dtype)
-        pooled = pooled.astype(dtype)
-        t_ids = t_ids.astype(dtype)
+    passes = sdxl_conditioning_passes(positive, negative, time_id, dtype, use_cfg)
+    cfg_two_pass = len(passes) == 2
+    batched_cfg = use_cfg and not cfg_two_pass
+    context, pooled, t_ids = passes[0]
+    latent_batch = len(initial_latents) if initial_latents is not None else 1
     cfg_value = mx.array(cfg, dtype=mx.float32)
     denoise = max(0.0, min(1.0, float(denoise)))
     advanced_step_range = start_at_step is not None or end_at_step is not None
@@ -7956,34 +7941,16 @@ def sample_latents(
             controlnets,
             width,
             height,
-            2 if use_cfg else 1,
+            latent_batch * (2 if batched_cfg else 1),
             dtype,
         )
-    step_denoiser_pos = step_denoiser_neg = None
-    if cfg_two_pass:
-        mx.eval(pos_cond, neg_cond, pos_pooled, neg_pooled, t_ids)
-        log_timing(
-            "SDMLX: CFG mismatch: positive/negative conditioning lengths differ "
-            f"({pos_cond.shape[1]} vs {neg_cond.shape[1]} tokens) -- running two independent "
-            "UNet passes per step instead of padding either prompt with repeated content."
-        )
-        step_denoiser_pos = get_step_denoiser(
-            denoiser_key, unet, compute_dtype, False, effective_compile_step, seq_len=pos_cond.shape[1]
-        )
-        step_denoiser_neg = get_step_denoiser(
-            denoiser_key, unet, compute_dtype, False, effective_compile_step, seq_len=neg_cond.shape[1]
-        )
-        step_denoiser = None
-    else:
-        mx.eval(context, pooled, t_ids)
-        step_denoiser = get_step_denoiser(
-            denoiser_key,
-            unet,
-            compute_dtype,
-            use_cfg,
-            effective_compile_step,
-            seq_len=context.shape[1],
-        )
+    denoisers = []
+    for pass_context, pass_pooled, pass_ids in passes:
+        mx.eval(pass_context, pass_pooled, pass_ids)
+        denoisers.append(get_step_denoiser(
+            denoiser_key, unet, compute_dtype, batched_cfg, effective_compile_step, seq_len=pass_context.shape[1]
+        ))
+    step_denoiser = denoisers[0]
     ip_adapter_kv_layers = 0
     if ip_adapters:
         patched = ensure_unet_ipadapter_wrapped(unet)
@@ -7991,10 +7958,11 @@ def sample_latents(
             log_timing(f"SDMLX: IP-Adapter cross-attention enabled ({patched} Transformer-Blocks).")
         ip_adapters, ip_adapter_kv_layers = prepare_ipadapter_kv_cache(
             ip_adapters,
-            2 if use_cfg else 1,
+            latent_batch * (2 if use_cfg else 1),
             dtype,
             use_cfg,
         )
+    adapter_passes = split_cfg_ipadapters(ip_adapters) if cfg_two_pass else (ip_adapters,)
     progress_sync_interval = 0
     if terminal_progress and not sync_each_step and not preview:
         if terminal_progress_interval is not None:
@@ -8185,38 +8153,17 @@ def sample_latents(
     terminal_pbar = make_terminal_progress_bar(progress_steps) if terminal_progress else None
     previewer, preview_device = get_sdxl_system_previewer() if preview else (None, None)
 
-    def run_denoiser(latents_in, timestep, step_percent, step_has_control):
-        if nan_diagnostics:
-            warn_if_nonfinite_mx_array("denoiser input latent", latents_in)
-        if dynamic_step_context:
-            if ip_adapters:
-                SDMLX_IPADAPTER_CONTEXT["adapters"] = ip_adapters
-                SDMLX_IPADAPTER_CONTEXT["step_percent"] = step_percent
-                SDMLX_IPADAPTER_CONTEXT["use_cfg"] = use_cfg
-            if scheduled_loras:
-                SDMLX_LORA_CONTEXT["step_percent"] = step_percent
-        if cfg_two_pass:
-            if step_denoiser_pos is not None:
-                eps_pos = step_denoiser_pos(latents_in, timestep, pos_cond, pos_pooled, t_ids, cfg_value)
-                eps_neg = step_denoiser_neg(latents_in, timestep, neg_cond, neg_pooled, t_ids, cfg_value)
-            else:
-                x_model_single = latents_in.astype(dtype) if compute_dtype == "float16" else latents_in
-                t_in_single = mx.broadcast_to(timestep, [len(latents_in)])
-                eps_pos = unet(
-                    x_model_single, timestep=t_in_single, encoder_x=pos_cond, text_time=(pos_pooled, t_ids)
-                ).astype(mx.float32)
-                eps_neg = unet(
-                    x_model_single, timestep=t_in_single, encoder_x=neg_cond, text_time=(neg_pooled, t_ids)
-                ).astype(mx.float32)
-            noise_pred_two_pass = eps_neg + cfg_value * (eps_pos - eps_neg)
-            if nan_diagnostics:
-                warn_if_nonfinite_mx_array("UNet noise prediction", noise_pred_two_pass)
-                warn_if_nonfinite_mx_array("CFG noise prediction", noise_pred_two_pass)
-            return noise_pred_two_pass
-        if step_denoiser is not None and not step_has_control:
-            return step_denoiser(latents_in, timestep, context, pooled, t_ids, cfg_value)
+    def run_pass(latents_in, timestep, step_percent, step_has_control, pass_index):
+        context, pooled, t_ids = passes[pass_index]
+        if ip_adapters:
+            SDMLX_IPADAPTER_CONTEXT["adapters"] = adapter_passes[pass_index]
+            SDMLX_IPADAPTER_CONTEXT["step_percent"] = step_percent
+            SDMLX_IPADAPTER_CONTEXT["use_cfg"] = batched_cfg
+        denoiser = denoisers[pass_index]
+        if denoiser is not None and not step_has_control:
+            return denoiser(latents_in, timestep, context, pooled, t_ids, cfg_value)
 
-        x_in = mx.concatenate([latents_in] * 2) if use_cfg else latents_in
+        x_in = mx.concatenate([latents_in] * 2) if batched_cfg else latents_in
         x_model = x_in.astype(dtype) if compute_dtype == "float16" else x_in
         t_in = mx.broadcast_to(timestep, [len(x_in)])
         control_down, control_mid = (
@@ -8256,12 +8203,27 @@ def sample_latents(
         if nan_diagnostics:
             warn_if_nonfinite_mx_array("UNet noise prediction", noise_pred_local)
 
-        if use_cfg:
+        if batched_cfg:
             eps_pos, eps_neg = mx.split(noise_pred_local, 2)
             noise_pred_local = eps_neg + cfg_value * (eps_pos - eps_neg)
             if nan_diagnostics:
                 warn_if_nonfinite_mx_array("CFG noise prediction", noise_pred_local)
         return noise_pred_local
+
+    def run_denoiser(latents_in, timestep, step_percent, step_has_control):
+        if nan_diagnostics:
+            warn_if_nonfinite_mx_array("denoiser input latent", latents_in)
+        if scheduled_loras:
+            SDMLX_LORA_CONTEXT["step_percent"] = step_percent
+        pos = run_pass(latents_in, timestep, step_percent, step_has_control, 0)
+        if not cfg_two_pass:
+            return pos
+        mx.eval(pos)
+        neg = run_pass(latents_in, timestep, step_percent, step_has_control, 1)
+        guided = neg + cfg_value * (pos - neg)
+        if nan_diagnostics:
+            warn_if_nonfinite_mx_array("CFG noise prediction", guided)
+        return guided
 
     native_stepper = None
     native_draw = None

@@ -61,42 +61,6 @@ def _split_top_level_groups(text: str) -> List[str]:
     return result
 
 
-def _split_top_level_commas(text: str) -> List[str]:
-    """Split on top-level commas, i.e. commas outside any nested `(...)` group."""
-    segments = []
-    current = ""
-    depth = 0
-    for ch in text:
-        if ch == "(":
-            depth += 1
-            current += ch
-        elif ch == ")":
-            depth = max(depth - 1, 0)
-            current += ch
-        elif ch == "," and depth == 0:
-            segments.append(current)
-            current = ""
-        else:
-            current += ch
-    segments.append(current)
-    return segments
-
-
-def _segment_explicit_weight(segment: str):
-    """If `segment` is plain text ending in a bare `:weight` (not itself a nested
-    `(...)` group), return `(text_without_weight, weight)`; otherwise `(segment, None)`."""
-    trimmed = segment.strip()
-    if len(trimmed) >= 2 and trimmed[0] == "(" and trimmed[-1] == ")":
-        return segment, None  # nested group -- let recursion parse it as a whole
-    colon = trimmed.rfind(":")
-    if colon > 0:
-        try:
-            return trimmed[:colon], float(trimmed[colon + 1 :])
-        except ValueError:
-            pass
-    return segment, None
-
-
 def _token_weights(text: str, current_weight: float) -> List[Tuple[str, float]]:
     out: List[Tuple[str, float]] = []
     for item in _split_top_level_groups(text):
@@ -106,21 +70,6 @@ def _token_weights(text: str, current_weight: float) -> List[Tuple[str, float]]:
             continue
 
         inner = item[1:-1]
-
-        # A group holding a comma-separated list where every item carries its own
-        # explicit `:weight` -- e.g. `(a:0.9, b:0.9, c:0.9)` -- is a list of
-        # independently-weighted phrases, not one phrase ending in a single weight.
-        # Require every segment to be explicit so this never fires on an ordinary
-        # `(a, b, c:0.9)` grouped-upweight list, which keeps single-weight parity
-        # with ComfyUI's own parser.
-        segments = _split_top_level_commas(inner)
-        parsed_segments = [_segment_explicit_weight(seg) for seg in segments]
-        if len(segments) > 1 and all(w is not None for _text, w in parsed_segments):
-            for idx, (seg_text, seg_weight) in enumerate(parsed_segments):
-                out.extend(_token_weights(seg_text, seg_weight))
-                if idx < len(parsed_segments) - 1:
-                    out.append((", ", current_weight))
-            continue
 
         weight = current_weight * _UPWEIGHT
         colon = inner.rfind(":")

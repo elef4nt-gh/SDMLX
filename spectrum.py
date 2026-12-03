@@ -561,25 +561,10 @@ def sample_latents_spectrum(
         time_id_source = "crop"
     time_id = mx.array([time_id_values])
     use_cfg = cfg > 1.0 and not force_no_cfg
-    if use_cfg:
-        pos_cond, neg_cond = positive["cond"], negative["cond"]
-        if pos_cond.shape[1] != neg_cond.shape[1]:
-            # Independent CLIPTextEncode calls for positive/negative can land on a different
-            # window count each. Same rule as sample_latents (ComfyUI's CONDCrossAttn):
-            # repeat both whole to their lcm length. Spectrum only has a batched CFG call, so
-            # it batches even past ComfyUI's 4x limit; repeating is neutral up to rounding.
-            pos_cond, neg_cond = core.batchable_cfg_conds(pos_cond, neg_cond, force=True)
-        context = mx.concatenate([pos_cond, neg_cond], axis=0)
-        pooled = mx.concatenate([positive["pooled"], negative["pooled"]], axis=0)
-        t_ids = mx.concatenate([time_id] * 2, axis=0)
-    else:
-        context = positive["cond"]
-        pooled = positive["pooled"]
-        t_ids = time_id
-
-    context = context.astype(dtype)
-    pooled = pooled.astype(dtype)
-    t_ids = t_ids.astype(dtype)
+    passes = core.sdxl_conditioning_passes(positive, negative, time_id, dtype, use_cfg)
+    cfg_two_pass = len(passes) == 2
+    batched_cfg = use_cfg and not cfg_two_pass
+    latent_batch = len(initial_latents) if initial_latents is not None else 1
     cfg_value = mx.array(cfg, dtype=mx.float32)
     denoise = max(0.0, min(1.0, float(denoise)))
     step_plan = core.scheduler_step_plan_for_denoise(sampler, steps, scheduler, sampler_name, denoise)
@@ -620,10 +605,11 @@ def sample_latents_spectrum(
             controlnets,
             width,
             height,
-            2 if use_cfg else 1,
+            latent_batch * (2 if batched_cfg else 1),
             dtype,
         )
-    mx.eval(context, pooled, t_ids)
+    for group in passes:
+        mx.eval(*group)
     ip_adapter_kv_layers = 0
     if ip_adapters:
         patched = core.ensure_unet_ipadapter_wrapped(unet)
@@ -631,10 +617,11 @@ def sample_latents_spectrum(
             core.log_timing(f"SDMLX Spectrum: IP-Adapter cross-attention enabled ({patched} Transformer-Blocks).")
         ip_adapters, ip_adapter_kv_layers = core.prepare_ipadapter_kv_cache(
             ip_adapters,
-            2 if use_cfg else 1,
+            latent_batch * (2 if use_cfg else 1),
             dtype,
             use_cfg,
         )
+    adapter_passes = core.split_cfg_ipadapters(ip_adapters) if cfg_two_pass else (ip_adapters,)
     if controlnets:
         for control in controlnets:
             core.get_controlnet_union_model(
@@ -714,16 +701,13 @@ def sample_latents_spectrum(
     )
     previewer, preview_device = core.get_sdxl_system_previewer() if preview else (None, None)
 
-    def run_unet_feature(latents_in, timestep, step_percent, step_has_control):
-        if dynamic_step_context:
-            if ip_adapters:
-                core.SDMLX_IPADAPTER_CONTEXT["adapters"] = ip_adapters
-                core.SDMLX_IPADAPTER_CONTEXT["step_percent"] = step_percent
-                core.SDMLX_IPADAPTER_CONTEXT["use_cfg"] = use_cfg
-            if scheduled_loras:
-                core.SDMLX_LORA_CONTEXT["step_percent"] = step_percent
-
-        x_in = mx.concatenate([latents_in] * 2) if use_cfg else latents_in
+    def run_feature_pass(latents_in, timestep, step_percent, step_has_control, pass_index):
+        context, pooled, t_ids = passes[pass_index]
+        if ip_adapters:
+            core.SDMLX_IPADAPTER_CONTEXT["adapters"] = adapter_passes[pass_index]
+            core.SDMLX_IPADAPTER_CONTEXT["step_percent"] = step_percent
+            core.SDMLX_IPADAPTER_CONTEXT["use_cfg"] = batched_cfg
+        x_in = mx.concatenate([latents_in] * 2) if batched_cfg else latents_in
         x_model = x_in.astype(dtype) if compute_dtype == "float16" else x_in
         t_in = mx.broadcast_to(timestep, [len(x_in)])
         control_down, control_mid = (
@@ -787,6 +771,17 @@ def sample_latents_spectrum(
                 residual_hidden_states=residuals,
             )
         return x.astype(mx.float32)
+
+    def run_unet_feature(latents_in, timestep, step_percent, step_has_control):
+        if scheduled_loras:
+            core.SDMLX_LORA_CONTEXT["step_percent"] = step_percent
+        positive_feature = run_feature_pass(latents_in, timestep, step_percent, step_has_control, 0)
+        if not cfg_two_pass:
+            return positive_feature
+        mx.eval(positive_feature)
+        negative_feature = run_feature_pass(latents_in, timestep, step_percent, step_has_control, 1)
+        # Keep Spectrum's forecast history in the same positive/negative batch order.
+        return mx.concatenate([positive_feature, negative_feature])
 
     def finish_unet_feature(feature):
         x = feature.astype(dtype) if compute_dtype == "float16" else feature
