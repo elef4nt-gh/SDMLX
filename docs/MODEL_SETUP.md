@@ -1,74 +1,85 @@
-# Modellinstallation für SDMLX 0.3.0 RC1
+# Setting up your models
 
-Entpacke den Ordner `sdmlx` nach `ComfyUI/custom_nodes/`. Installiere mit dem Python deiner Comfy-Umgebung `python -m pip install -r custom_nodes/sdmlx/requirements.txt` und starte Comfy neu. Im Vorlagenmenü erscheinen unter **sdmlx** neun Standardworkflows und drei Qwen-Speed-Patch-Beispiele. Über **Open** kannst du jede JSON aus `example_workflows/` auch direkt öffnen.
+Pick the workflow you want to try, then grab the files for it below. If you haven’t installed SDMLX yet, start with the [README](../README.md#getting-started). If you downloaded the suite as an archive, unpack the `sdmlx` folder into `ComfyUI/custom_nodes/` first. From your ComfyUI folder, run `python -m pip install -r custom_nodes/sdmlx/requirements.txt` with ComfyUI’s Python, then restart ComfyUI.
 
-Alle Pfade beginnen im konfigurierten Comfy-Modellordner. Lade die jeweils verlinkten Gewichte vor dem ersten Lauf und behalte Unterordner und Dateinamen bei. Aktualisiere die Modellauswahl nach dem Kopieren. Wo schon ein passendes vollständiges Paket vorhanden ist, kannst du es im Universal Loader wählen. Ein fehlendes Modell verhindert die Ausführung, die Vorlage lässt sich trotzdem öffnen.
+Open **Templates → sdmlx** for the nine standard workflows and three Qwen speed patch examples. You can also use **Open** to load any of the [workflow JSON files](../example_workflows). Feel free to open a template before downloading the weights to see what it uses.
 
-## GGUF für kleinere Macs
+The paths below start in your configured ComfyUI model folder (`models/` by default). Keep the filenames and subfolders as shown, then refresh the model list in ComfyUI. If you already have a complete `.sdmlx` package for that model, select it in **SDMLX Loader Universal**.
 
-Lege die GGUF-Datei des Diffusionsmodells in einen konfigurierten Comfy-Ordner für `diffusion_models` oder `checkpoints`. Unterordner funktionieren ebenfalls. Aktualisiere die Modellauswahl und wähle die Datei im **SDMLX Loader Universal**. Textencoder und VAE richten sich weiterhin nach der jeweiligen Modellfamilie.
+## Using GGUF on a smaller Mac
 
-FLUX.1, FLUX.2 Klein (4B und 9B) und Krea 2 können quantisierte Matrizen während der Berechnung gepackt halten. Q4_0, Q4_1 und Q4_K belegen vier Bit pro Gewicht plus Skalen und Offsets. Q8_0, Q5_K und IQ4_NL verwenden acht Bit plus Skalen und Offsets. Ein GGUF kann mehrere Blocktypen enthalten. Weitere vom GGUF-Decoder unterstützte Typen können beim Laden auf 16 Bit anwachsen. LTX-2.3 verwendet seinen eigenen Paketkonverter. Der tatsächliche RAM-Bedarf hängt zusätzlich von Encoder, VAE, Bildgröße und Workflow ab.
+Drop the diffusion model’s GGUF file into `diffusion_models/` or `checkpoints/`. Subfolders work too. Refresh the list and pick the file in **SDMLX Loader Universal**. Use the same text encoder and VAE you’d normally use for that model.
+
+FLUX.1, FLUX.2 Klein (4B and 9B) and Krea 2 can keep quantized weights packed while sampling. SDMLX uses four bits per weight for `Q4_0`, `Q4_1` and `Q4_K`, and eight for `Q8_0`, `Q5_K` and `IQ4_NL`, plus scales and offsets. A single GGUF can mix block types. Some other supported types expand to 16 bits when loaded. LTX-2.3 has its own package converter.
+
+When choosing a file, leave room for the text encoder and VAE too. Image size and the rest of the workflow also affect how much RAM you’ll need.
 
 ## Qwen Image 2.1
 
-Die kürzeste Einrichtung verwendet drei offizielle Comfy-Einzeldateien. Lege `qwen_image_2.1_bf16.safetensors` unter `models/diffusion_models/`, `qwen3vl_8b_bf16.safetensors` unter `models/text_encoders/` und `qwen_image_2.1_vae_bf16.safetensors` unter `models/vae/` ab. Der Universal Loader verknüpft Encoder und VAE bei der Konvertierung des DiT. Der Standardworkflow benötigt keinen Prompt Enhancer. Als Alternative unterstützt die Suite die vollständige HF-Begleitstruktur aus dem Hinweisfeld der Vorlage. [Offizielle Einzeldateien](https://huggingface.co/Comfy-Org/Qwen-Image-2.1/tree/aacf31a6d48e707f352ecba714cee0680da3479b)
+The easiest setup uses three files from the same [Comfy-Org download](https://huggingface.co/Comfy-Org/Qwen-Image-2.1/tree/aacf31a6d48e707f352ecba714cee0680da3479b).
 
-Im Feld **Speed Patch** stehen für Qwen 2.1 drei optionale Rezepte zur Auswahl: **Qwen Turbo r128** (8 Schritte, Rank‑128-Ableitung des offiziellen Turbo-Modells), **Pruna v0.2** (6 Schritte) und **Pruna v0.2 upsampled** (6 Schritte). Alle drei verwenden CFG 1, ein leeres Negativ-Prompt-Feld und Patch-Stärke 1. Der Standardworkflow startet mit **None**.
+| File | Put it in |
+| --- | --- |
+| `qwen_image_2.1_bf16.safetensors` | `diffusion_models/` |
+| `qwen3vl_8b_bf16.safetensors` | `text_encoders/` |
+| `qwen_image_2.1_vae_bf16.safetensors` | `vae/` |
+
+The Universal Loader links the text encoder and VAE when it converts the diffusion model. The standard workflow runs without a prompt enhancer. If you already have the full Hugging Face folder layout, follow the note in the template to use it.
+
+Leave **Speed Patch** on **None** for the standard workflow. To try fewer steps, pick **Qwen Turbo r128** (8 steps, a rank-128 patch derived from the official Turbo model), **Pruna v0.2** (6 steps) or **Pruna v0.2 upsampled** (6 steps). All three examples use CFG 1, an empty negative prompt and patch strength 1.
 
 ## Krea 2 Turbo
 
-Lade die drei Komponenten aus derselben [Krea-2-Turbo-Revision](https://huggingface.co/krea/Krea-2-Turbo/tree/98e0fe118d17c9e3547fbb2e25acdbae2cadf7c7).
+Download all three parts from the same [Krea 2 Turbo revision](https://huggingface.co/krea/Krea-2-Turbo/tree/98e0fe118d17c9e3547fbb2e25acdbae2cadf7c7). Copy the whole text encoder and VAE folders so their configs stay with the weights.
 
-| Inhalt aus dem Repository | Ziel im Comfy-Modellordner |
-|---|---|
+| From the download | Where it goes |
+| --- | --- |
 | `turbo.safetensors` | `diffusion_models/krea2/Krea-2-Turbo/turbo.safetensors` |
-| Ordner `text_encoder/` einschließlich Gewichten und Konfiguration | `text_encoders/krea2/Krea-2-Turbo/text_encoder/` |
-| Ordner `vae/` einschließlich Gewichten und Konfiguration | `vae/krea2/Krea-2-Turbo/vae/` |
+| `text_encoder/` | `text_encoders/krea2/Krea-2-Turbo/text_encoder/` |
+| `vae/` | `vae/krea2/Krea-2-Turbo/vae/` |
 
-## MOSS SFT und DMD8
+## MOSS SFT and DMD8
 
-- [diffusion_models/moss_image_sft_bf16.safetensors](https://huggingface.co/Comfy-Org/MOSS-Image/blob/530a4c94f92c35ef6818b1b035a983fe9dcf5f54/diffusion_models/moss_image_sft_bf16.safetensors)
-  → `models/diffusion_models/moss_image_sft_bf16.safetensors`.
-- [text_encoders/qwen3.5_9b_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/MOSS-Image/blob/530a4c94f92c35ef6818b1b035a983fe9dcf5f54/text_encoders/qwen3.5_9b_int8_convrot.safetensors)
-  → `models/text_encoders/qwen3.5_9b_int8_convrot.safetensors`.
-- **Kleine Original-VAE** [vae/diffusion_pytorch_model.safetensors](https://huggingface.co/OpenMOSS-Team/MOSS-Image-SFT/blob/fc5de0d56fc910cbca6f6625a70f5f582b26deb1/vae/diffusion_pytorch_model.safetensors)
-  → `models/vae/moss_image_small_vae.safetensors` (beim Ablegen entsprechend umbenennen).
-- **Zusätzlich für DMD8** [lora.safetensors](https://huggingface.co/lodestones/MOSS-Image-SFT-8-steps-dmd/blob/f95df83b5e90ae91ea412434b3f9b7f1c8c6314f/lora.safetensors)
-  → `models/loras/MOSS_Image_SFT_8_steps_dmd_v0.1.safetensors`.
-  Die Vorlage verwendet die Version `lora.safetensors` aus der verlinkten Revision.
+Both workflows use the same model, text encoder and small VAE. DMD8 adds a LoRA. Two downloads have generic filenames, so save them under the names in the right column.
 
-## LTX‑2.3 Dev, Custom Dev, Distilled und Custom Distilled
+| Download | Save as |
+| --- | --- |
+| [MOSS SFT model](https://huggingface.co/Comfy-Org/MOSS-Image/blob/530a4c94f92c35ef6818b1b035a983fe9dcf5f54/diffusion_models/moss_image_sft_bf16.safetensors) | `diffusion_models/moss_image_sft_bf16.safetensors` |
+| [Qwen text encoder](https://huggingface.co/Comfy-Org/MOSS-Image/blob/530a4c94f92c35ef6818b1b035a983fe9dcf5f54/text_encoders/qwen3.5_9b_int8_convrot.safetensors) | `text_encoders/qwen3.5_9b_int8_convrot.safetensors` |
+| [Original small VAE · diffusion_pytorch_model.safetensors](https://huggingface.co/OpenMOSS-Team/MOSS-Image-SFT/blob/fc5de0d56fc910cbca6f6625a70f5f582b26deb1/vae/diffusion_pytorch_model.safetensors) | `vae/moss_image_small_vae.safetensors` |
+| [DMD8 only · lora.safetensors](https://huggingface.co/lodestones/MOSS-Image-SFT-8-steps-dmd/blob/f95df83b5e90ae91ea412434b3f9b7f1c8c6314f/lora.safetensors) | `loras/MOSS_Image_SFT_8_steps_dmd_v0.1.safetensors` |
 
-1. Lege den vollständigen Inhalt des MLX-Q8-Bundles unter `models/SDMLX/LTX-2.3/ltx-2.3-mlx-q8.sdmlx/` ab. Dazu gehören die Konfigurationen, `split_model.json`, Codecs, Connector, Distilled-Transformer und Spatial Upscaler 1.1. Damit kannst du die beiden Distilled-Vorlagen verwenden. [LTX‑2.3 MLX-Q8](https://huggingface.co/dgrauet/ltx-2.3-mlx-q8/tree/6671a7572a530862d1d60ce393b5d93491e3f76b)
-2. Lege alle Dateien des Gemma3-Encoders einschließlich beider Gewichtedateien unter `models/text_encoders/gemma-3-12b-it-4bit/` ab. Der CLIP Loader verpackt diesen Ordner beim ersten Laden mit `type=ltx2`. [Gemma3 12B MLX 4 Bit](https://huggingface.co/mlx-community/gemma-3-12b-it-4bit/tree/86cc6a8dedbc456dd0e4af01a9d09f396f77e558)
-3. Für **Dev und Custom Dev** lege zusätzlich `ltx-2.3-22b-dev.safetensors` unter `models/diffusion_models/` ab und wähle die Datei im Universal Loader. Er übernimmt die gemeinsamen Komponenten aus dem vollständigen 2.3-Bundle. Bei späteren Läufen kannst du direkt das erzeugte Dev-Paket wählen. [Offizieller Dev-Checkpoint](https://huggingface.co/Lightricks/LTX-2.3/blob/main/ltx-2.3-22b-dev.safetensors)
+On the first MOSS run, SDMLX downloads the Python dependencies for its runtime. It needs access to the Python package index that first time. The runtime lives under `SDMLX/runtimes/` in your ComfyUI user folder.
 
-## LTX‑2.5 Native Distilled
+## LTX-2.3
 
-Lade den Teilsatz **Distilled + Conv** der festgelegten Revision herunter. Er enthält den **Gemma4**-Encoder, Tokenizer, Connector, Codecs und Upscaler 1.0. Falls die Quelle eine Freischaltung verlangt, melde dich dort mit deinem eigenen Konto an. Alle benötigten Dateien und Größen stehen im [Dateiverzeichnis](../resources/ltx25_manual_inventory.json). Das lokale Paketwerkzeug erzeugt daraus den validierten Modellordner mit Manifest. [LTX‑2.5 MLX-Q8](https://huggingface.co/dgrauet/ltx-2.5-mlx-q8/tree/746ca9aacb697d2c739f544d68b584214dedcc75)
+1. Copy the full MLX-Q8 bundle into `SDMLX/LTX-2.3/ltx-2.3-mlx-q8.sdmlx/`. Keep the configs, `split_model.json`, codecs, connector, distilled transformer and Spatial Upscaler 1.1 together. This is the model bundle for **Distilled** and **Custom Distilled**. [LTX-2.3 MLX-Q8 bundle](https://huggingface.co/dgrauet/ltx-2.3-mlx-q8/tree/6671a7572a530862d1d60ce393b5d93491e3f76b)
+2. Copy the full Gemma 3 encoder, including both weight files, into `text_encoders/gemma-3-12b-it-4bit/`. Select `type=ltx2` in the CLIP Loader. It packages the folder the first time you load it. [Gemma 3 12B MLX 4-bit](https://huggingface.co/mlx-community/gemma-3-12b-it-4bit/tree/86cc6a8dedbc456dd0e4af01a9d09f396f77e558)
+3. For **Dev** and **Custom Dev**, also put `ltx-2.3-22b-dev.safetensors` in `diffusion_models/` and select it in the Universal Loader. It reuses the shared parts of the bundle from step 1. Next time you can pick the resulting Dev package directly. [Dev checkpoint](https://huggingface.co/Lightricks/LTX-2.3/blob/main/ltx-2.3-22b-dev.safetensors)
 
-## Zusätzliche Python-Laufzeiten
+## LTX-2.5 Native Distilled
 
-Für MOSS legt die Suite bei der ersten Ausführung eine eigene Komponentenlaufzeit im Comfy-Benutzerordner unter `SDMLX/runtimes/` an. Dafür wird einmalig Zugriff auf den Python-Paketindex benötigt.
+Download the **Distilled + Conv** files from the linked revision, including the Gemma 4 encoder, tokenizer, connector, codecs and Upscaler 1.0. If Hugging Face asks you to sign in or request access, use your own account. The inventory lists the filenames and sizes you need. [LTX-2.5 MLX-Q8 download](https://huggingface.co/dgrauet/ltx-2.5-mlx-q8/tree/746ca9aacb697d2c739f544d68b584214dedcc75) · [File inventory](../resources/ltx25_manual_inventory.json)
 
-Für LTX‑2.5 installierst du zusätzlich die gebündelte Laufzeit mit Python 3.13 und packst das heruntergeladene Modell mit dem lokalen Werkzeug. Beide Befehle laufen im installierten Suite-Ordner. Die Quelldateien bleiben erhalten. Der Zielordner des Modells muss neu sein. [Laufzeitanleitung](LTX25_RUNTIME_SETUP.md)
+From the installed `custom_nodes/sdmlx/` folder, run these two commands with Python 3.13. Replace the example paths with yours. The first command sets up the runtime. The second reads your download and writes a model package with a manifest. Choose a new destination folder and keep the original download. [Runtime setup](LTX25_RUNTIME_SETUP.md)
 
 ```sh
 python3.13 install_ltx25_runtime.py
-python3.13 tools/package_ltx25_local.py --source /Pfad/zum/Download --destination /Pfad/zu/ComfyUI/models/SDMLX/LTX-2.5/ltx-2.5-distilled-mlx-q8-lab.sdmlx
+python3.13 tools/package_ltx25_local.py --source /path/to/download --destination /path/to/ComfyUI/models/SDMLX/LTX-2.5/ltx-2.5-distilled-mlx-q8-lab.sdmlx
 ```
 
-## Startrezepte
+## Starting settings
 
-| Vorlage | Einstellungen |
-|---|---|
-| Qwen Image 2.1 | 1024 × 1024, 25 Schritte, CFG 1, Euler/simple |
-| [Qwen Turbo r128](../example_workflows/Qwen_Image_2_1_Turbo_r128_8_Step.json) | 1024 × 1024, 8 Schritte, CFG 1, Euler/simple mit Patchkurve |
-| [Pruna v0.2](../example_workflows/Qwen_Image_2_1_Pruna_v0_2_6_Step.json) | 1024 × 1024, 6 Schritte, CFG 1, Euler/simple mit Patchkurve |
-| [Pruna v0.2 upsampled](../example_workflows/Qwen_Image_2_1_Pruna_v0_2_Upsampled_6_Step.json) | 1024 × 1024, 6 Schritte, CFG 1, Euler/simple mit Patchkurve |
-| Krea 2 Turbo | 1024 × 1024, 8 Schritte, CFG 1, Euler/simple |
-| MOSS SFT | 1024 × 1024, 25 Schritte, CFG 2,5, `er_sde` / `simple` |
-| MOSS DMD8 | 1024 × 1024, 8 Schritte, CFG 1, `euler` / `MOSSImageScheduler`, Original-DMD-LoRA mit Stärke 1 |
-| LTX‑2.3 | 704 × 448, 25 Frames, 24 fps. Dev und Custom Dev verwenden das Dev-Modell; Destillationsrezepte das passende Distilled-Modell. |
-| LTX‑2.5 | 704 × 448, 25 Frames, 24 fps, natives 8+3-Rezept mit paketlokalem Gemma4 |
+These are the settings in the templates, so you can get a first render before changing anything.
+
+| Workflow | Settings |
+| --- | --- |
+| Qwen Image 2.1 | 1024 × 1024, 25 steps, CFG 1, Euler/simple |
+| [Qwen Turbo r128](../example_workflows/Qwen_Image_2_1_Turbo_r128_8_Step.json) | 1024 × 1024, 8 steps, CFG 1, Euler/simple with the patch’s sigma curve |
+| [Pruna v0.2](../example_workflows/Qwen_Image_2_1_Pruna_v0_2_6_Step.json) | 1024 × 1024, 6 steps, CFG 1, Euler/simple with the patch’s sigma curve |
+| [Pruna v0.2 upsampled](../example_workflows/Qwen_Image_2_1_Pruna_v0_2_Upsampled_6_Step.json) | 1024 × 1024, 6 steps, CFG 1, Euler/simple with the patch’s sigma curve |
+| Krea 2 Turbo | 1024 × 1024, 8 steps, CFG 1, Euler/simple |
+| MOSS SFT | 1024 × 1024, 25 steps, CFG 2.5, `er_sde` / `simple` |
+| MOSS DMD8 | 1024 × 1024, 8 steps, CFG 1, `euler` / `MOSSImageScheduler`, original DMD LoRA at strength 1 |
+| LTX-2.3 | 704 × 448, 25 frames, 24 fps. Pick the Dev model for the two Dev templates and the distilled model for the two Distilled templates. |
+| LTX-2.5 | 704 × 448, 25 frames, 24 fps, native 8+3 steps with the package’s Gemma 4 encoder |
