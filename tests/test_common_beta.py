@@ -57,7 +57,8 @@ class BetaTests(TestCase):
                 curve = comfy_inputs.sampling_curve(name, 8)
                 if name != MOSS_SCHEDULER:
                     np.testing.assert_array_equal(curve, samplers.calculate_sigmas(obj, name, 8).numpy())
-                for solver in nodes.SAMPLERS:
+                # SDXL-only samplers are rejected for MOSS before sampling.
+                for solver in [s for s in nodes.SAMPLERS if s not in nodes.SDXL_ONLY_SAMPLERS]:
                     with self.subTest(scheduler=name, solver=solver):
                         sigmas = curve
                         options = {}

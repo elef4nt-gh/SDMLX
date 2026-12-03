@@ -38,7 +38,7 @@ def prepare_plan(name, curve, model_sampling, *, device=None, s_noise=1.0):
 
     with torch.inference_mode():
         sigmas = torch.from_numpy(values.copy()).to(device=device)
-        if name == 'er_sde':
+        if name in ('er_sde', 'dpmpp_2m_sde'):
             sigmas = offset_first_sigma_for_snr(sigmas, model_sampling)
         adjusted = sigmas.detach().cpu().numpy().copy()
         if not np.isfinite(adjusted).all() or not np.all(np.diff(adjusted) < 0):
@@ -76,6 +76,26 @@ def prepare_plan(name, curve, model_sampling, *, device=None, s_noise=1.0):
                         coefficients[i, 5] = (er_lambda_s - er_lambdas[i - 2]) / 2
                 coefficients[i, 6] = alpha_t
                 coefficients[i, 7] = (er_lambda_t ** 2 - er_lambda_s ** 2 * r ** 2).sqrt().nan_to_num(nan=0.0)
+        elif name == 'dpmpp_2m_sde':
+            # Native sample_dpmpp_2m_sde defaults: eta=1, midpoint solver. Columns are the
+            # x scale, denoised scale, midpoint correction scale and noise sqrt term.
+            eta = 1.0
+            lambdas = sigma_to_half_log_snr(sigmas, model_sampling)
+            h_last = None
+            for i in range(len(values) - 1):
+                if adjusted[i + 1] == 0:
+                    continue
+                lambda_s, lambda_t = lambdas[i], lambdas[i + 1]
+                h = lambda_t - lambda_s
+                h_eta = h * (eta + 1)
+                alpha_t = sigmas[i + 1] * lambda_t.exp()
+                coefficients[i, 0] = sigmas[i + 1] / sigmas[i] * (-h * eta).exp()
+                coefficients[i, 1] = alpha_t * (-h_eta).expm1().neg()
+                if h_last is not None:
+                    r = h_last / h
+                    coefficients[i, 2] = 0.5 * alpha_t * (-h_eta).expm1().neg() * (1 / r)
+                coefficients[i, 3] = (-2 * h * eta).expm1().neg().sqrt()
+                h_last = h
         else:
             for i in range(len(values) - 1):
                 if i == 0 or adjusted[i + 1] == 0:
@@ -123,4 +143,31 @@ def noise_sampler(shape, seed, *, device=None):
     def sample(sigma, next_sigma):
         with torch.inference_mode():
             return draw(sigma, next_sigma).detach().cpu().numpy()
+    return sample
+
+
+def brownian_noise_sampler(shape, seed, sigmas):
+    """Native seeded Brownian-tree stream, as sample_dpmpp_2m_sde builds it by default:
+    BrownianTreeNoiseSampler(x, sigma_min, sigma_max, seed=seed, cpu=True) over the
+    sampled sigma range. The tree lives on the CPU, so draws do not depend on the
+    Comfy torch device. Shape is the native Comfy latent layout (BCHW)."""
+    import torch
+    from comfy.k_diffusion.sampling import BrownianTreeNoiseSampler
+
+    shape = tuple(shape)
+    if (not shape or any(type(n) is not int or n < 1 for n in shape)
+            or (seed is not None and (type(seed) is not int or not 0 <= seed < 2**64))):
+        raise ValueError('Invalid native sampler noise shape or seed')
+    values = torch.from_numpy(np.asarray(sigmas, dtype=np.float32).copy())
+    if not (values > 0).any():
+        raise ValueError('Brownian noise needs a positive sigma')
+    sigma_min, sigma_max = values[values > 0].min(), values.max()
+    with torch.inference_mode():
+        draw = BrownianTreeNoiseSampler(torch.zeros(shape, dtype=torch.float32),
+                                        sigma_min, sigma_max, seed=seed, cpu=True)
+
+    def sample(sigma, next_sigma):
+        with torch.inference_mode():
+            return draw(torch.tensor(sigma, dtype=torch.float32),
+                        torch.tensor(next_sigma, dtype=torch.float32)).detach().cpu().numpy()
     return sample

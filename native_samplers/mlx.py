@@ -36,7 +36,8 @@ class Stepper:
     def needs_noise(self, i):
         if not 0 <= i < len(self.sigmas) - 1:
             raise IndexError('Native sampler interval is out of range')
-        return self.name == 'er_sde' and self.sigmas[i + 1] > 0 and self.noise_scale > 0
+        return (self.name in ('er_sde', 'dpmpp_2m_sde')
+                and self.sigmas[i + 1] > 0 and self.noise_scale > 0)
 
     def step(self, i, x, denoised, noise=None):
         if i != self._next or not 0 <= i < len(self.sigmas) - 1:
@@ -46,7 +47,7 @@ class Stepper:
         if x.shape != denoised.shape:
             raise ValueError('Native sampler latent and denoised shapes differ')
         if self.needs_noise(i) and (noise is None or tuple(noise.shape) != tuple(x.shape)):
-            raise ValueError('ER-SDE needs one matching native noise draw')
+            raise ValueError(f'{self.name} needs one matching native noise draw')
         x, denoised = x.astype(mx.float32), denoised.astype(mx.float32)
         mx.eval(x, denoised)
         c = mx.array(self.coefficients[i])
@@ -84,6 +85,30 @@ class Stepper:
                     injected = injected * mx.array(self.noise_scale, dtype=mx.float32)
                     mx.eval(injected)
                     injected = injected * c[7]
+                    mx.eval(injected)
+                    x = x + injected
+        elif self.name == 'dpmpp_2m_sde':
+            if self.sigmas[i + 1] == 0:
+                x = denoised
+            else:
+                left, right = c[0] * x, c[1] * denoised
+                mx.eval(left, right)
+                x = left + right
+                mx.eval(x)
+                if i >= 1:
+                    difference = denoised - self._old_denoised
+                    mx.eval(difference)
+                    correction = c[2] * difference
+                    mx.eval(correction)
+                    x = x + correction
+                    mx.eval(x)
+                if self.needs_noise(i):
+                    noise = noise.astype(mx.float32) if isinstance(noise, mx.array) else mx.array(noise, dtype=mx.float32)
+                    injected = noise * mx.array(self.sigmas[i + 1])
+                    mx.eval(injected)
+                    injected = injected * c[3]
+                    mx.eval(injected)
+                    injected = injected * mx.array(self.noise_scale, dtype=mx.float32)
                     mx.eval(injected)
                     x = x + injected
         elif i == 0 or self.sigmas[i + 1] == 0:

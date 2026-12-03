@@ -56,6 +56,12 @@ provenance. The referenced algorithm is
 [arXiv:2309.06169](https://arxiv.org/abs/2309.06169). Comfy's RES implementation
 references [arXiv:2308.02157](https://arxiv.org/abs/2308.02157). No model weights are bundled.
 
+The SDXL `dpmpp_2m_sde` sampler follows the same revision's `sample_dpmpp_2m_sde`
+(DPM-Solver++(2M) SDE, [arXiv:2211.01095](https://arxiv.org/abs/2211.01095)) and draws its
+per-step noise through Comfy's `BrownianTreeNoiseSampler`, which is backed by
+[torchsde](https://github.com/google-research/torchsde) (Apache-2.0). Its CPU test imports
+these from the Comfy checkout it runs in; they are not part of the pinned fixtures above.
+
 ## SDMLX Speed Patches
 
 SDMLX Speed Patches are transformed LoRA/model factors mapped for the SDMLX MLX runtime. They are not relicensed by SDMLX. They remain subject to the upstream licenses of the source LoRAs or models.
