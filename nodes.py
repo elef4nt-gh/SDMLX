@@ -5472,7 +5472,7 @@ def _backfill_sdxl_manifest_family(package_path, manifest):
     return updated
 
 
-def load_sdmlx_package(package_path, preload=False):
+def load_sdmlx_package(package_path, preload=False, memory_assist="auto"):
     manifest = read_cache_manifest(package_path)
     from .moss_assets import FORMATS as MOSS_FORMATS, load_package as load_moss_package
     if manifest and manifest.get("package_format") in MOSS_FORMATS:
@@ -5518,7 +5518,8 @@ def load_sdmlx_package(package_path, preload=False):
         try:
             from .flux2_nodes import flux2_model_from_manifest
             mark_macos_package(package_path)
-            return flux2_model_from_manifest(package_path, manifest, preload=preload)
+            model, clip, vae = flux2_model_from_manifest(package_path, manifest, preload=preload)
+            return dict(model, memory_assist=memory_assist), clip, dict(vae, memory_assist=memory_assist)
         except ImportError:
             raise
         except Exception as exc:
@@ -9577,7 +9578,7 @@ class SDMLX_LoaderUniversal:
             package_path = os.path.join(cache_dir(), sdmlx_package)
             if not os.path.isdir(package_path):
                 raise FileNotFoundError(f"SDMLX: Package not found: {sdmlx_package}")
-            return load_sdmlx_package(package_path, preload=preload)
+            return load_sdmlx_package(package_path, preload=preload, memory_assist=memory_assist)
 
         if not ckpt_name or ckpt_name == SDMLX_SELECT_CHECKPOINT:
             raise ValueError("SDMLX: Please select a checkpoint or .sdmlx package first.")
@@ -9586,7 +9587,7 @@ class SDMLX_LoaderUniversal:
             package_path = os.path.join(cache_dir(), selected_package)
             if not os.path.isdir(package_path):
                 raise FileNotFoundError(f"SDMLX: Package not found: {selected_package}")
-            return load_sdmlx_package(package_path, preload=preload)
+            return load_sdmlx_package(package_path, preload=preload, memory_assist=memory_assist)
         checkpoint_path_name = SDMLX_CHECKPOINT_DISPLAY_TO_PATH.get(ckpt_name, ckpt_name)
         is_diffusion_model_selection = str(checkpoint_path_name or "").startswith("diffusion_models/")
         path = sdmlx_resolve_checkpoint_path(checkpoint_path_name)
@@ -9663,7 +9664,7 @@ class SDMLX_LoaderUniversal:
                     f"{os.path.basename(checkpoint_path_name)} -> package {os.path.basename(model['model_path'])}"
                 )
                 mlx_clip, mlx_vae = flux2_placeholders_from_model_root(model["model_path"])
-                return (model, mlx_clip, mlx_vae)
+                return (dict(model, memory_assist=memory_assist), mlx_clip, dict(mlx_vae, memory_assist=memory_assist))
         except Exception as exc:
             lowered = f"{checkpoint_path_name} {path}".lower()
             if is_gguf:
@@ -9722,7 +9723,7 @@ class SDMLX_LoaderUniversal:
             )
         package_path, identity = checkpoint_cache_package(path)
         try:
-            return load_sdmlx_package(package_path, preload=preload)
+            return load_sdmlx_package(package_path, preload=preload, memory_assist=memory_assist)
         except FileNotFoundError:
             pass
 
@@ -9798,7 +9799,7 @@ class SDMLX_Loader:
         package_path = os.path.join(cache_dir(), package_name)
         if not os.path.isdir(package_path):
             raise FileNotFoundError(f"SDMLX: Package not found: {package_name}")
-        return load_sdmlx_package(package_path, preload=preload)
+        return load_sdmlx_package(package_path, preload=preload, memory_assist=memory_assist)
 
 
 class SDMLX_CLIPLoader:

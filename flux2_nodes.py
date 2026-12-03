@@ -5163,12 +5163,43 @@ def encode_flux2_image_with_vae(image: torch.Tensor, mlx_vae: dict[str, Any]) ->
     }
 
 
+def _flux2_should_tile(mode: str, packed: mx.array, vae_variant: str | None) -> bool:
+    if mode != "auto":
+        return mode == "low_memory"
+    from .nodes import system_memory_info
+
+    memory = system_memory_info()
+    if not memory["total"]:
+        return False
+    batch, _, height, width = packed.shape
+    # Conservative headroom from the 1024px M5 measurements, in bytes per output
+    # pixel. This is a pressure heuristic, not a Metal allocation guarantee.
+    small = _normalize_flux2_vae_variant(vae_variant) == _FLUX2_VAE_SMALL_DECODER
+    bytes_per_pixel = (21 if small else 25) * 1024
+    estimate = batch * (height * 16) * (width * 16) * bytes_per_pixel
+    return memory["available"] < estimate
+
+
+def _flux2_is_memory_error(exc: Exception) -> bool:
+    if isinstance(exc, MemoryError):
+        return True
+    message = str(exc).lower()
+    return any(s in message for s in (
+        "out of memory", "outofmemory", "insufficient memory", "bad_alloc",
+        "unable to allocate", "failed to allocate", "cannot allocate memory",
+        "exceeds maximum allowed buffer size",
+    ))
+
+
 def decode_flux2_latent_with_vae(mlx_latent: dict[str, Any], mlx_vae: dict[str, Any]) -> torch.Tensor:
     profiler = _Flux2PhaseProfiler("VAE Decode FLUX.2-klein")
     profiler.mark("start")
     if not isinstance(mlx_latent, dict) or mlx_latent.get("type") != FLUX2_MODEL_FAMILY:
         raise RuntimeError("SDMLX FLUX.2 VAE Decode: expected a FLUX.2 Klein latent.")
-    vae = _load_flux2_vae_component(mlx_vae, fallback=mlx_latent.get("vae_component"))
+    component = dict(mlx_latent.get("vae_component") or {})
+    if isinstance(mlx_vae, dict):
+        component.update(mlx_vae)
+    vae = _load_flux2_vae_component(component)
     profiler.mark("vae ready")
     latents = mlx_latent.get("samples")
     if latents is None:
@@ -5185,23 +5216,33 @@ def decode_flux2_latent_with_vae(mlx_latent: dict[str, Any], mlx_vae: dict[str, 
         latent_width = width // 16
     packed = latents.reshape(latents.shape[0], latent_height, latent_width, latents.shape[-1]).transpose(0, 3, 1, 2)
     profiler.mark("packed")
-    tiling_config = _flux2_default_decode_tiling_config()
+    mode = mlx_latent.get("memory_assist") or component.get("memory_assist", "auto")
+    config = _flux2_default_decode_tiling_config()
+    override = "SDMLX_FLUX2_VAE_DECODE_TILES" in os.environ
+    if not override and _flux2_should_tile(mode, packed, component.get("vae_variant")):
+        config = _flux2_fallback_decode_tiling_config()
+        print(f"SDMLX FLUX.2 VAE: using tiled decode (memory assist: {mode}).")
+
+    def decode(config):
+        decoded = vae.decode_packed_latents(packed, tiling_config=config)
+        mx.eval(decoded)
+        profiler.mark("decode eval")
+        return _flux2_decoded_to_comfy_image(decoded)
+
+    image = None
     try:
-        decoded = vae.decode_packed_latents(packed, tiling_config=tiling_config)
-    except Exception:
-        if (
-            os.environ.get("SDMLX_FLUX2_VAE_DECODE_TILES") is not None
-            or getattr(tiling_config, "vae_decode_tiles_per_dim", None) is not None
-        ):
+        image = decode(config)
+    except (MemoryError, RuntimeError) as exc:
+        if override or config.vae_decode_tiles_per_dim or not _flux2_is_memory_error(exc):
             raise
-        print("SDMLX FLUX.2 VAE Decode: regular decode failed, retrying with 2x2 tiled decode.")
+
+    if image is None:
+        # Retry outside the handler so the traceback no longer retains the failed graph.
+        print("SDMLX FLUX.2 VAE: regular decode ran out of memory, retrying with tiled decode.")
+        gc.collect()
         mx.clear_cache()
-        decoded = vae.decode_packed_latents(packed, tiling_config=_flux2_fallback_decode_tiling_config())
-    mx.eval(decoded)
-    profiler.mark("decode eval")
-    image = _flux2_decoded_to_comfy_image(decoded)
+        image = decode(_flux2_fallback_decode_tiling_config())
     profiler.mark("to comfy image")
-    del decoded, packed
     gc.collect()
     mx.clear_cache()
     profiler.mark("cleanup")
@@ -6228,6 +6269,7 @@ class SDMLXFlux2KleinKSampler:
                 "latent_width": int(latent_width),
                 "model_path": str(root),
                 "model_config": str(sdmlx_model.get("model_config") or ""),
+                "memory_assist": sdmlx_model.get("memory_assist", "auto"),
                 "vae_component": {
                     "type": FLUX2_MODEL_FAMILY,
                     "model_path": str(root),
@@ -6910,6 +6952,7 @@ class SDMLXFlux2KleinEnhancedEditSampler:
                 "latent_width": int(latent_width),
                 "model_path": str(root),
                 "model_config": str(sdmlx_model.get("model_config") or ""),
+                "memory_assist": sdmlx_model.get("memory_assist", "auto"),
                 "vae_component": {
                     "type": FLUX2_MODEL_FAMILY,
                     "model_path": str(root),

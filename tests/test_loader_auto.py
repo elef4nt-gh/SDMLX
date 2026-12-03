@@ -74,7 +74,7 @@ class LoaderAutoTests(unittest.TestCase):
              patch.object(nodes,'load_sdmlx_package',return_value=('model','clip','vae')) as load, \
              patch.object(krea2_assets,'looks_like_checkpoint',side_effect=AssertionError('no raw import')):
             self.assertEqual(nodes.SDMLX_LoaderUniversal().load_ckpt('known.sdmlx'),('model','clip','vae'))
-        load.assert_called_once_with('/test/known.sdmlx',preload=False)
+        load.assert_called_once_with('/test/known.sdmlx',preload=False,memory_assist='auto')
 
 
 if __name__=='__main__':unittest.main()

@@ -2,10 +2,10 @@ import mlx.core as mx
 from mlx import nn
 
 from sdmlx_qwen_native.models.common.vae.tiling_config import TilingConfig
-from sdmlx_qwen_native.models.common.vae.vae_util import VAEUtil
 from sdmlx_qwen_native.models.flux2.model.flux2_vae.common.batch_norm_stats import Flux2BatchNormStats
 from sdmlx_qwen_native.models.flux2.model.flux2_vae.decoder.decoder import Flux2Decoder
 from sdmlx_qwen_native.models.flux2.model.flux2_vae.encoder.encoder import Flux2Encoder
+from sdmlx_qwen_native.models.flux2.model.flux2_vae.tiled_decode import decode_tiled
 
 
 class Flux2VAE(nn.Module):
@@ -49,7 +49,9 @@ class Flux2VAE(nn.Module):
         bn_std = mx.sqrt(self.bn.running_var.reshape(1, -1, 1, 1) + self.bn.eps)
         latents = packed_latents * bn_std + bn_mean
         latents = self._unpatchify_latents(latents)
-        return VAEUtil.decode(vae=self, latent=latents, tiling_config=tiling_config)
+        if tiling_config and (tiling_config.vae_decode_tiles_per_dim or 0) > 1:
+            return decode_tiled(latents, self.decode, tiling_config.vae_decode_overlap)
+        return self.decode(latents)
 
     @staticmethod
     def _unpatchify_latents(latents: mx.array) -> mx.array:
