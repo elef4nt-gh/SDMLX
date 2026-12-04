@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sdmlx"
-version = "0.3.0"
+version = "0.3.1"
 description = "ComfyUI MLX node suite for image and video generation on Apple Silicon."
 license = { file = "LICENSE" }
 requires-python = ">=3.10"

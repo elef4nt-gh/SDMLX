@@ -228,7 +228,7 @@ except ModuleNotFoundError as exc:
         "platformdirs",
         "piexif",
     )):
-        SDMLX_VERSION = "0.3.0"
+        SDMLX_VERSION = "0.3.1"
         NODE_CLASS_MAPPINGS = {
             node_name: _make_unavailable_node(node_name) for node_name in _NODE_DISPLAY_NAMES
         }
