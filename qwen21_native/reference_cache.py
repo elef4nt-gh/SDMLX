@@ -1,4 +1,4 @@
-"""Bounded process-local CPU cache for prompt-independent reference outputs."""
+"""Bounded process-local CPU cache for Qwen reference features and text and image-conditioned embeddings."""
 from collections import OrderedDict
 from pathlib import Path
 import hashlib

@@ -1,4 +1,4 @@
-# LTX 2.5 Suite runtime setup (0.3.0 RC1)
+# LTX-2.5 runtime setup
 
 LTX 2.5 uses an isolated Python environment to preserve its validated MLX
 versions. Its source packages are included in this Suite; it does not need

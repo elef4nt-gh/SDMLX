@@ -59,3 +59,5 @@ projection, before the audio/video connectors. Native left padding is rebuilt
 around valid text+ID tokens to reproduce Comfy's minimum1024/128-register
 budget. None executes the original code; no connector/RoPE/attention weights,
 sampler math or model-global hooks changed. Projector logic lives in the Suite.
+
+SDMLX can reuse materialized Gemma video and audio prompt contexts across LTX-2.3 sampler runs. The Suite supplies a bounded cache to the pipeline. The prompt encoder loads its weights on a cache miss.

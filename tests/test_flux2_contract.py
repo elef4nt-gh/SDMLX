@@ -70,6 +70,48 @@ def _write_legacy_text_encoder_cache(
     return cache_path
 
 
+class Flux2DecodeMemoryTests(unittest.TestCase):
+    def decode(self, mode, available_gib, *, error=None, override=None, variant="small_decoder"):
+        from .. import nodes
+
+        os.environ.pop("SDMLX_FLUX2_VAE_DECODE_TILES", None)
+        if override is not None:
+            os.environ["SDMLX_FLUX2_VAE_DECODE_TILES"] = override
+        latent = {"type": "flux2-klein", "samples": mx.zeros((1, 4096, 1)),
+                  "width": 1024, "height": 1024, "memory_assist": mode}
+        vae = mock.Mock()
+        vae.decode_packed_latents.return_value = mx.zeros((1, 3, 1, 1))
+        memory = {"total": 64 << 30, "available": available_gib << 30}
+        with mock.patch.object(nodes, "system_memory_info", return_value=memory), \
+             mock.patch.object(flux2_nodes, "_load_flux2_vae_component", return_value=vae), \
+             mock.patch.object(mx, "eval", side_effect=[error, None, None] if error else None):
+            nodes.decode_mlx_latent_to_image(latent, {"type": "flux2-klein", "vae_variant": variant})
+        return [call.kwargs["tiling_config"].vae_decode_tiles_per_dim
+                for call in vae.decode_packed_latents.call_args_list]
+
+    def setUp(self):
+        env = mock.patch.dict(os.environ)
+        env.start()
+        self.addCleanup(env.stop)
+        self.addCleanup(mx.set_default_device, mx.default_device())
+        mx.set_default_device(mx.cpu)
+
+    def test_selects_decode_before_allocation(self):
+        self.assertEqual(self.decode("auto", 32), [None])
+        self.assertEqual(self.decode("auto", 12), [2])
+        self.assertEqual(self.decode("auto", 23, variant="standard"), [2])
+        self.assertEqual(self.decode("low_memory", 40), [2])
+        self.assertEqual(self.decode("auto", 1, override="off"), [None])
+
+    def test_lazy_oom_retries_once_but_other_errors_propagate(self):
+        oom = RuntimeError("Insufficient Memory (kIOGPUCommandBufferCallbackErrorOutOfMemory)")
+        self.assertEqual(self.decode("auto", 48, error=oom), [None, 2])
+        with self.assertRaisesRegex(RuntimeError, "shape mismatch"):
+            self.decode("auto", 48, error=RuntimeError("shape mismatch"))
+        with self.assertRaisesRegex(RuntimeError, "Insufficient Memory"):
+            self.decode("auto", 1, error=oom)
+
+
 class Flux2EnhancedReferenceContractTests(unittest.TestCase):
     sampler = flux2_nodes.SDMLXFlux2KleinEnhancedEditSampler
 

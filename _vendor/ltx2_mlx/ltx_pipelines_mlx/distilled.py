@@ -171,7 +171,6 @@ class DistilledPipeline(TI2VidTwoStagesPipeline):
 
         # --- Text encoding (positive only — no CFG) ---
         if text_contexts is None:
-            self._load_text_encoder()
             with phase("Encoding prompt", verbose=self.verbose):
                 video_embeds, audio_embeds = self._encode_text(encode_prompt)
                 _materialize(video_embeds, audio_embeds)

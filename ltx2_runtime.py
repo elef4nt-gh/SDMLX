@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import gc
+from functools import partial
 import json
 import math
 import os
@@ -482,10 +483,15 @@ def _install_connector_lora_loader(
 def configure_ltx2_runtime_loras(pipeline: Any, model: dict[str, Any]) -> list[tuple[str, float]]:
     pending = runtime_lora_paths(model)
     connector_supplement = _runtime_connector_supplement(model)
+    from .ltx2_prompt_cache import encode
+    entries = list(model.get("loras") or ())
+    patch_connector = bool(connector_supplement) or any(
+        entry.get("component_pair_counts", {}).get("connector") for entry in entries)
+    pipeline.text_context_cache = partial(
+        encode, adapters=tuple(pending) if patch_connector else (), supplement=connector_supplement)
     if not pending and connector_supplement is None:
         return pending
 
-    entries = list(model.get("loras") or ())
     compatibility_required = any(
         entry.get("alpha_count")
         or entry.get("layout_counts", {}).get("down_up")
@@ -505,10 +511,7 @@ def configure_ltx2_runtime_loras(pipeline: Any, model: dict[str, Any]) -> list[t
             return fuse_ltx2_component_loras(weights, active_loras, "transformer")
 
         pipeline._fuse_pending_loras = fuse_transformer
-    if (
-        connector_supplement is not None
-        or any(entry.get("component_pair_counts", {}).get("connector") for entry in entries)
-    ):
+    if patch_connector:
         _install_connector_lora_loader(
             pipeline,
             pending,

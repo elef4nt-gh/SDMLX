@@ -103,6 +103,7 @@ class BasePipeline:
             VideoDecoder as _VideoDecoderBlock,
         )
 
+        self.text_context_cache = None
         self.prompt_encoder = _PromptEncoderBlock(self.model_dir, gemma_model_id)
         self.image_conditioner = _ImageConditionerBlock(self.model_dir)
         self.audio_conditioner = _AudioConditionerBlock(self.model_dir)
@@ -227,8 +228,6 @@ class BasePipeline:
             Tuple of (video_embeds, audio_embeds, neg_video_embeds, neg_audio_embeds).
         """
         _materialize = getattr(mx, "eval")  # noqa: B009 -- security hook flags mx.eval pattern
-
-        self._load_text_encoder()
 
         with phase("Encoding prompt", verbose=self.verbose):
             video_embeds, audio_embeds = self._encode_text(prompt)
@@ -444,6 +443,8 @@ class BasePipeline:
         Inheritance-API thin wrapper. New code should prefer
         ``self.prompt_encoder(prompt)`` directly (composition style).
         """
+        if self.text_context_cache is not None:
+            return self.text_context_cache(self.prompt_encoder, prompt)
         return self.prompt_encoder.encode(prompt)
 
     # ------------------------------------------------------------------

@@ -395,94 +395,15 @@ def _gguf_get_field(reader, field_name: str, field_type):
     raise TypeError(f"Unsupported GGUF field type: {field_type!r}")
 
 
-def _gguf_orig_shape(reader, tensor_name: str) -> tuple[int, ...] | None:
-    import gguf
-
-    field_key = f"comfy.gguf.orig_shape.{tensor_name}"
-    field = reader.get_field(field_key)
-    if field is None:
-        return None
-    if len(field.types) != 2 or field.types[0] != gguf.GGUFValueType.ARRAY or field.types[1] != gguf.GGUFValueType.INT32:
-        raise TypeError(f"Bad GGUF original-shape metadata for {field_key}: {field.types!r}")
-    return tuple(int(field.parts[part_idx][0]) for part_idx in field.data)
-
-
-def _gguf_tensor_shape(reader, tensor) -> tuple[int, ...]:
-    shape = _gguf_orig_shape(reader, tensor.name)
-    if shape is not None:
-        return shape
-    return tuple(int(dim) for dim in reversed(tensor.shape))
-
-
-def _gguf_tensor_to_mx(reader, tensor, precision) -> mx.array:
-    import gguf
-
-    qtype = tensor.tensor_type
-    shape = _gguf_tensor_shape(reader, tensor)
-    data = np.asarray(tensor.data)
-    if qtype in {gguf.GGMLQuantizationType.F32, gguf.GGMLQuantizationType.F16}:
-        array_np = data.reshape(shape)
-    else:
-        array_np = gguf.quants.dequantize(data, qtype).reshape(shape)
-    array = mx.array(array_np)
-    if array.dtype in (mx.float16, mx.float32, mx.bfloat16):
-        array = array.astype(precision)
-    return array
-
-
-def _gguf_q8_0_to_mx(reader, tensor, precision) -> tuple[mx.array, mx.array, mx.array, tuple[int, int]]:
-    shape = _gguf_tensor_shape(reader, tensor)
-    if len(shape) != 2:
-        raise ValueError(f"Q8_0 GGUF tensor must be 2D, got {shape} for {tensor.name}")
-    out_dim, in_dim = (int(dim) for dim in shape)
-    if in_dim % 32 != 0:
-        raise ValueError(f"Q8_0 GGUF tensor input dim must be divisible by 32, got {shape} for {tensor.name}")
-    blocks = np.asarray(tensor.data).reshape(out_dim, in_dim // 32, 34)
-    scales = blocks[..., :2].copy().view(np.float16).reshape(out_dim, in_dim // 32)
-    values = blocks[..., 2:].copy().view(np.int8).reshape(out_dim, in_dim)
-    affine_values = (values.astype(np.int16) + 128).astype(np.uint8)
-    packed_u8 = affine_values.reshape(out_dim, in_dim // 4, 4).astype(np.uint32)
-    packed = packed_u8[..., 0] | (packed_u8[..., 1] << 8) | (packed_u8[..., 2] << 16) | (packed_u8[..., 3] << 24)
-    scales_mx = mx.array(scales).astype(precision)
-    biases_mx = (-128.0 * scales_mx).astype(precision)
-    return mx.array(packed), scales_mx, biases_mx, (out_dim, in_dim)
-
-
-def _gguf_q4_0_to_mx(reader, tensor, precision) -> tuple[mx.array, mx.array, mx.array, tuple[int, int]]:
-    shape = _gguf_tensor_shape(reader, tensor)
-    if len(shape) != 2:
-        raise ValueError(f"Q4_0 GGUF tensor must be 2D, got {shape} for {tensor.name}")
-    out_dim, in_dim = (int(dim) for dim in shape)
-    if in_dim % 32 != 0:
-        raise ValueError(f"Q4_0 GGUF tensor input dim must be divisible by 32, got {shape} for {tensor.name}")
-    blocks = np.asarray(tensor.data).reshape(out_dim, in_dim // 32, 18)
-    scales = blocks[..., :2].copy().view(np.float16).reshape(out_dim, in_dim // 32)
-    packed_nibbles = blocks[..., 2:].copy().reshape(out_dim, in_dim // 32, 16)
-    low = packed_nibbles & 0x0F
-    high = packed_nibbles >> 4
-    # GGUF Q4_0 stores the low nibbles for the first 16 values in the block
-    # and the high nibbles for the second 16 values.
-    affine_values = np.concatenate([low, high], axis=-1).reshape(out_dim, in_dim).astype(np.uint8)
-    packed_u4 = affine_values.reshape(out_dim, in_dim // 8, 8).astype(np.uint32)
-    packed = (
-        packed_u4[..., 0]
-        | (packed_u4[..., 1] << 4)
-        | (packed_u4[..., 2] << 8)
-        | (packed_u4[..., 3] << 12)
-        | (packed_u4[..., 4] << 16)
-        | (packed_u4[..., 5] << 20)
-        | (packed_u4[..., 6] << 24)
-        | (packed_u4[..., 7] << 28)
-    )
-    scales_mx = mx.array(scales).astype(precision)
-    biases_mx = (-8.0 * scales_mx).astype(precision)
-    return mx.array(packed), scales_mx, biases_mx, (out_dim, in_dim)
-
-
 def _load_gguf_flux_weights(path: Path, precision) -> tuple[dict[str, mx.array], str, dict[str, tuple[mx.array, mx.array, mx.array, tuple[int, int]]]]:
     import gguf
 
-    reader = gguf.GGUFReader(str(path))
+    if __package__:
+        from . import gguf_weights
+    else:  # standalone FLUX utilities
+        import gguf_weights
+
+    reader = gguf_weights.open_reader(path)
     arch = _gguf_get_field(reader, "general.architecture", str)
     if arch not in {None, "flux"}:
         raise RuntimeError(f"SDMLX FLUX: unsupported GGUF architecture {arch!r} in {path.name}; expected 'flux'.")
@@ -496,13 +417,14 @@ def _load_gguf_flux_weights(path: Path, precision) -> tuple[dict[str, mx.array],
             continue
         qtype_name = getattr(tensor.tensor_type, "name", str(tensor.tensor_type))
         qtype_counts[qtype_name] = qtype_counts.get(qtype_name, 0) + 1
-        if tensor.tensor_type == gguf.GGMLQuantizationType.Q8_0 and normalized.endswith(".weight"):
-            gguf_q8[normalized] = _gguf_q8_0_to_mx(reader, tensor, precision)
+        shape = gguf_weights.logical_shape(reader, tensor)
+        if normalized.endswith(".weight") and gguf_weights.affine_bits(tensor, shape):
+            gguf_q8[normalized] = (*gguf_weights.affine_weight(tensor, shape, precision), shape)
             continue
-        if tensor.tensor_type == gguf.GGMLQuantizationType.Q4_0 and normalized.endswith(".weight"):
-            gguf_q8[normalized] = _gguf_q4_0_to_mx(reader, tensor, precision)
-            continue
-        weights[normalized] = _gguf_tensor_to_mx(reader, tensor, precision)
+        dense = gguf.quants.dequantize(tensor.data, tensor.tensor_type).reshape(shape)
+        weights[normalized] = mx.array(dense, dtype=precision)
+        mx.eval(weights[normalized])
+        del dense
     qtypes = ",".join(f"{name}:{count}" for name, count in sorted(qtype_counts.items()))
     load_mode = f"gguf_native_affine:{qtypes or 'none'}" if gguf_q8 else f"gguf_dequant:{qtypes or 'none'}"
     return weights, load_mode, gguf_q8
@@ -2417,7 +2339,8 @@ class FluxNativeTransformer:
         time_steps = time_proj(time_step)
         time_emb = self.linear(nn.silu(self.linear(time_steps, "time_in.in_layer")), "time_in.out_layer")
         pooled = pooled_embed if pooled_embed is not None else self.pooled_text_embed(pooled_projection)
-        if guidance is not None and "guidance_in.in_layer.weight" in self.w:
+        if guidance is not None and any("guidance_in.in_layer.weight" in table for table in
+                                        (self.w, self.wt, self.q, self.gguf_q8, self.fp8_mxfp8)):
             guidance_emb = time_proj(guidance)
             guidance_emb = self.linear(nn.silu(self.linear(guidance_emb, "guidance_in.in_layer")), "guidance_in.out_layer")
             time_emb = time_emb + guidance_emb

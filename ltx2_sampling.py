@@ -197,7 +197,6 @@ class DistilledControl:
         elif needs_negative(self.plan):
             self.contexts = pipeline._encode_text_with_negative(self.prompt, self.negative)
         else:
-            pipeline._load_text_encoder()
             pv, pa = pipeline._encode_text(self.prompt)
             self.contexts = (pv, pa, None, None)
         mx.eval([x for x in self.contexts if x is not None])
